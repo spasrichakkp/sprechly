@@ -1,0 +1,20 @@
+Sprechly
+Copyright (C) 2026 Sahil Pasricha
+
+The Sprechly backend (./backend) is a modified version of FreeLingo,
+Copyright (C) Arturo Carretero Calvo — https://github.com/artcc/freelingo
+FreeLingo is licensed under the GNU Affero General Public License v3.0.
+
+Sprechly as a whole is therefore distributed under the GNU Affero General
+Public License v3.0 (see LICENSE).
+
+Modifications (2026, Sahil Pasricha): the backend was reduced to the Mira
+German-tutor service (live voice conversation, B1 speaking practice, Tafel
+corrections, conversation and practice history); FreeLingo's hosted web app,
+accounts, billing, lessons, multi-language content, e-mail and deployment
+tooling were removed; the product was renamed to Sprechly and a new
+browser frontend (./frontend) was added.
+
+If you run a modified version of Sprechly as a network service, the AGPL
+requires you to offer its complete corresponding source code to the users
+of that service (AGPL-3.0, section 13).

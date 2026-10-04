@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sprechly • Live-Deutschtraining mit Mira</title>
+  <meta name="description" content="Sprechly ist dein günstiges Live-Sprechtraining für Deutsch: Übe jeden Tag mit Mira, deiner KI-Deutschlehrerin – für natürliche Gespräche und gezieltes B1-Prüfungstraining.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&display=swap">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/live.css">
+  <link rel="stylesheet" href="/css/exam.css">
+  <link rel="stylesheet" href="/css/redesign.css">
+  <script src="/js/vendor/livekit-client.umd.min.js"></script>
+  <script src="/js/whiteboard.js"></script>
+</head>
+<body>
+
+  <div class="app-shell">
+    <aside class="app-sidebar" aria-label="Sprechly Navigation">
+      <div class="brand" aria-label="Sprechly">
+        <span class="brand-badge">s.</span>
+        <span class="brand-name">Sprechly</span>
+  </div>
+      <div class="sidebar-section-label">SPRACHRAUM</div>
+      <nav class="nav-tabs" aria-label="Hauptnavigation">
+        <button class="nav-tab active" data-tab="conversation" data-page-title="Mit Mira sprechen" id="tab-nav-conversation" aria-label="Mit Mira sprechen" title="Mit Mira sprechen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14.5h5"/></svg><span>Mit Mira sprechen</span>
+        </button>
+        <button class="nav-tab" data-tab="b1-exam" data-page-title="B1 Prüfungstraining" id="tab-nav-b1-exam" aria-label="B1 Prüfungstraining" title="B1 Prüfungstraining">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5-9-5Z"/><path d="M7 10.5V16c3.2 2.5 6.8 2.5 10 0v-5.5M21 8v6"/></svg><span>B1 Prüfung</span>
+        </button>
+        <button class="nav-tab" data-tab="whiteboard" data-page-title="Miras Tafel" id="tab-nav-whiteboard" aria-label="Tafel" title="Tafel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 8h10M7 12h6"/></svg><span>Tafel</span>
+        </button>
+        <button class="nav-tab" data-tab="lesson" data-page-title="Lektion B1" id="tab-nav-lesson" aria-label="Lektion B1" title="Lektion B1">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"/><path d="M4 18a2.5 2.5 0 0 1 2.5-2.5H20M8 7h8M8 10h8"/></svg><span>Lektion B1</span>
+        </button>
+        <button class="nav-tab" data-tab="srs" data-page-title="Fehlernotizbuch" id="tab-nav-srs" aria-label="Fehlernotizbuch" title="Fehlernotizbuch">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v19H7.5A2.5 2.5 0 0 1 5 18.5v-14Z"/><path d="M5 6H3v14a1 1 0 0 0 1 1h12M9 7h7M9 11h7M9 15h5"/></svg><span>Fehlernotizbuch</span>
+        </button>
+        <button class="nav-tab" data-tab="settings" data-page-title="Einstellungen" id="tab-nav-settings" aria-label="Einstellungen" title="Einstellungen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1a1.8 1.8 0 1 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .1 1.8 1.8 0 1 1-3.6 0 1.8 1.8 0 0 0-3-.1l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.1-3 1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 0 .1-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.1 1.8 1.8 0 1 1 3.6 0 1.8 1.8 0 0 0 3 .1l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .1 3 1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 0-.1 3Z"/></svg><span>Einstellungen</span>
+        </button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-brand-note">DEUTSCH<br>IM GESPRÄCH</div>
+      <div class="sidebar-user-mark" aria-hidden="true">SP</div>
+    </aside>
+
+    <div class="app-main-shell">
+      <header class="navbar">
+        <div class="page-heading">
+          <div class="page-kicker">MIRA · DEIN SPRACHRAUM</div>
+          <h1 id="page-title">Mit Mira sprechen</h1>
+        </div>
+        <div class="header-meta">
+          <button class="btn-scenario-picker" id="btn-open-scenarios" title="Situation oder Prüfungsthema wechseln">
+            <span class="scenario-mark" aria-hidden="true">↗</span><span id="current-scenario-title">Situation wählen</span><span aria-hidden="true">⌄</span>
+          </button>
+          <details class="voice-preferences">
+            <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 6a4 4 0 0 1 0 12M5 8a7 7 0 0 1 0 8M16 6a4 4 0 0 0 0 12M19 8a7 7 0 0 0 0 8"/></svg><span>Stimme</span></summary>
+            <div class="voice-preferences-popover">
+              <label>Stimme<select id="select-tts-voice"><optgroup label="Deepgram Aura-2 · natürlich"><option value="aura-2-viktoria-de" selected>Viktoria · lebendig</option><option value="aura-2-lara-de">Lara · warm</option><option value="aura-2-elara-de">Elara · hell</option><option value="aura-2-aurelia-de">Aurelia · ruhig</option><option value="aura-2-julius-de">Julius · männlich</option></optgroup><optgroup label="Microsoft Neural"><option value="de-DE-SeraphinaMultilingualNeural">Seraphina · sanft</option><option value="de-DE-KatjaNeural">Katja · didaktisch</option><option value="de-DE-AmalaNeural">Amala · klar</option><option value="de-DE-FlorianMultilingualNeural">Florian · ruhig</option></optgroup><option value="browser">Browserstimme</option></select></label>
+              <label>Sprechtempo<select id="select-speech-rate"><option value="0.75">0,75× · langsam</option><option value="0.85">0,85× · ruhig</option><option value="1.0" selected>1,0× · natürlich</option><option value="1.15">1,15× · fließend</option></select></label>
+              <label>Stil<select id="select-delivery-style"><option value="didactic" selected>Didaktisch</option><option value="conversational">Konversation</option><option value="exam">Prüfung</option></select></label>
+            </div>
+          </details>
+          <div class="learner-tag" id="header-learner-tag"><strong id="header-learner-name">Sahil</strong><span class="level-tag" id="header-learner-level">A2 → B1</span></div>
+        </div>
+      </header>
+
+      <main class="app-container">
+        <section class="workspace-panel" aria-label="Lernbereich">
+          <div class="voice-a11y-state" role="status" aria-live="polite"><span id="voice-status-text">Bereit</span><span id="subtitles-text">Mira ist bereit.</span></div>
+
+      <!-- TAB 1: Conversation & Roleplay -->
+      <div class="tab-content active" id="pane-conversation">
+        <section class="live-panel" id="live-panel" data-state="idle" aria-label="Live-Gespräch">
+          <div class="live-hero-copy">
+          <div class="live-eyebrow"><span class="live-nav-dot"></span> DEIN DEUTSCH. IM GESPRÄCH.</div>
+          <h2>Einfach reden.</h2>
+          <p class="live-intro">Erzähl Mira von deinem Tag. Frag nach einem Wort.<br>Übe Deutsch, während das Gespräch weitergeht.</p>
+          </div>
+          <div class="voice-presence" aria-hidden="true"><div class="voice-orb-halo"></div><div class="voice-orb"><span>m.</span></div><div class="voice-orb-caption">DEINE LEHRERIN</div></div>
+          <div class="live-status-row">
+            <div class="live-mic-level" id="live-mic-level" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+            <span id="live-status" role="status" aria-live="polite">Bereit für ein Gespräch</span>
+            <span id="live-latency" title="OpenRouter: Ende deiner erkannten Sprache bis zum ersten hörbaren Audio, inklusive Sprechpause. OpenAI: Ende der serverseitigen Erkennung bis Audio."></span>
+          </div>
+          <div class="live-actions">
+            <button class="btn-live-primary" id="btn-live-start">Gespräch starten</button>
+            <button class="btn-live-secondary" id="btn-live-mute" aria-pressed="false" disabled>Stummschalten</button>
+            <button class="btn-live-secondary" id="btn-live-interrupt" disabled>Mira unterbrechen</button>
+            <button class="btn-live-secondary btn-toggle-tafel" id="btn-toggle-live-tafel" title="Live-Tafel (Scratchpad) parallel zum Sprechen einblenden">📋 Live-Tafel</button>
+            <button class="btn-live-secondary voice-playback-control" id="btn-replay-speech" title="Letzten Satz wiederholen"><span aria-hidden="true">↻</span> Wiederholen</button>
+            <button class="btn-live-secondary voice-playback-control" id="btn-stop-speech" title="Sprachausgabe stoppen"><span aria-hidden="true">■</span> Stimme stoppen</button>
+          </div>
+          <div class="live-device-bar" style="display: flex; align-items: center; gap: 0.8rem; margin: 0.75rem 0 0.25rem; font-size: 0.78rem; color: #94a3b8; flex-wrap: wrap;">
+            <label for="live-mic-select" style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
+              <span>🎙️ Mikrofon:</span>
+              <select id="live-mic-select" style="background: rgba(15,23,42,0.85); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; font-size: 0.75rem; padding: 0.25rem 0.5rem; max-width: 250px;">
+                <option value="">Wähle Mikrofon...</option>
+              </select>
+            </label>
+            <label for="live-provider" style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
+              <span>Live-Audio:</span>
+              <select id="live-provider" style="background: rgba(15,23,42,0.85); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; font-size: 0.75rem; padding: 0.25rem 0.5rem;">
+                <option value="pipecat" selected>Pipecat · Deepgram STT</option>
+                <option value="livekit">LiveKit · WebRTC Voice</option>
+                <option value="openrouter">OpenRouter · Live Audio</option>
+                <option value="gemini">Google Gemini · Live Audio</option>
+                <option value="openai">OpenAI · Realtime</option>
+              </select>
+            </label>
+          </div>
+          <p class="live-detail" id="live-detail">Einmal starten, frei sprechen. Kopfhörer helfen beim Unterbrechen.</p>
+          <details class="live-options">
+            <summary>Gespräch einstellen</summary>
+            <div class="live-options-grid">
+              <label>Thema<select id="live-topic"><option value="free">Mein Alltag · frei sprechen</option><option value="current">Aktuelles Rollenspiel</option></select></label>
+              <label>Sprechpausen<select id="live-pace"><option value="quick">Kurz · schnelle Antworten</option><option value="balanced" selected>Natürlich</option><option value="patient">Mehr Zeit zum Nachdenken</option></select></label>
+            </div>
+          </details>
+          <p class="live-privacy">Mira ist eine KI. Erkannte Gesprächstranskripte bleiben für deinen Lernkontext gespeichert; Roh-Audio wird nicht gespeichert. API-Nutzung wird beim Anbieter berechnet.</p>
+        </section>
+
+        <!-- Live Split Workspace: Left = Convo & Chat, Right = Live Tafel (Scratchpad) -->
+        <div class="live-workspace-split" id="live-workspace-split">
+          <div class="live-convo-column" id="live-convo-column">
+            <div class="convo-header">
+              <div>
+                <h2 style="font-size:1rem; font-weight:600;">Dein Gespräch</h2>
+                <p style="font-size:0.8rem; color:var(--text-secondary);">Du kannst auch eine Nachricht schreiben.</p>
+              </div>
+
+              <div class="convo-header-controls" style="display:flex; gap:0.75rem; align-items:center;">
+                <!-- Scenario Selector -->
+                <select id="select-scenario" style="background:var(--bg-secondary); color:var(--text-primary); border:1px solid var(--border-subtle); border-radius:var(--radius-sm); padding:0.35rem 0.75rem; font-size:0.8rem;">
+                  <option value="berlin_housing">🏢 Wohnungsbesichtigung Berlin (B1)</option>
+                  <option value="free_chat">☕ Freies Alltagsgespräch (A2/B1)</option>
+                  <option value="tech_interview">💻 Software-Entwickler Interview (B1/B2)</option>
+                  <option value="cafe_order">🍰 Im Berliner Café bestellen (A2)</option>
+                </select>
+
+                <!-- Correction Mode Selector -->
+                <div class="convo-mode-select" role="group" aria-label="Korrekturmodus">
+                  <button class="mode-btn active" data-mode="conversation" id="mode-btn-conversation" title="Natürlich sprechen, mit wenigen sanften Hinweisen">
+                    SprachPartner
+                  </button>
+                  <button class="mode-btn" data-mode="guided" id="mode-btn-guided" title="Sofortige grammatikalische Korrektur mit Retry">
+                    Lehrer
+                  </button>
+                </div>
+                <button class="history-button" id="btn-mira-history" type="button" title="Frühere Gespräche öffnen" aria-label="Gesprächsverlauf öffnen">◷ Verlauf</button>
+                <button class="history-new-button" id="btn-mira-new-conversation" type="button" title="Neues Gespräch starten">＋ Neu</button>
+              </div>
+            </div>
+
+            <!-- Chat History -->
+            <div class="chat-history" id="chat-history">
+              <!-- Initial Welcome Message from Mira -->
+              <div class="msg-row teacher">
+                <span class="msg-sender">Mira • Lehrerin</span>
+                <div class="msg-bubble">
+                  Hallo Sahil! Ich bin da. Starte unser Gespräch und erzähl mir, wie dein Tag war.
+                </div>
+              </div>
+            </div>
+
+            <!-- Chat Input Bar -->
+            <div class="chat-input-bar">
+              <button class="btn-mic" id="btn-mic" title="Einzelne Sprachnachricht mit Transkriptprüfung (außerhalb des Live-Gesprächs)">
+                <span id="mic-icon">🎙️</span>
+              </button>
+              <input type="text" id="chat-input" placeholder="Schreibe deine Antwort auf Deutsch..." autocomplete="off">
+              <button class="btn-send" id="btn-send">
+                <span>Senden</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Scratchpad Column (Tafel) -->
+          <div class="live-scratchpad-column" id="live-scratchpad-column" style="display:none;">
+            <div class="live-scratchpad-header">
+              <div class="live-scratchpad-title">
+                <span class="live-tafel-pulse-dot"></span>
+                <strong>👩‍🏫 Miras Tafel (Live-Erklärungen & Satzklammer)</strong>
+              </div>
+              <button class="wb-btn-close-split" id="btn-close-live-tafel" title="Tafel ausblenden">✕</button>
+            </div>
+            <div id="live-tafel-mount" class="live-tafel-mount"></div>
+          </div>
+        </div>
+      </div>
+
+      <dialog class="mira-history-dialog" id="mira-history-dialog" aria-labelledby="mira-history-title">
+        <div class="mira-history-heading">
+          <div>
+            <p class="mira-history-kicker">DEIN LERNVERLAUF</p>
+            <h2 id="mira-history-title">Gespräche mit Mira</h2>
+          </div>
+          <button class="history-close-button" type="button" data-close-history aria-label="Schließen">×</button>
+        </div>
+        <section class="mira-learning-context" aria-label="Dein aktueller Lernstand">
+          <div><span>Übungsniveau</span><strong id="mira-context-level">Wird geladen…</strong></div>
+          <p id="mira-context-note"></p>
+          <p id="mira-context-focus"></p>
+          <p id="mira-context-next"></p>
+        </section>
+        <div class="mira-history-list" id="mira-history-list" aria-live="polite"></div>
+      </dialog>
+
+      <!-- TAB: B1 Telc & Eurasia Institute Exam Suite -->
+      <div class="tab-content" id="pane-b1-exam">
+        <div class="b1-exam-container">
+          <!-- Header with Exam Mode Switcher -->
+          <div class="exam-header">
+            <div class="exam-header-copy">
+              <div class="exam-title-badge">🎯 B1 Sprechen · telc-orientiert</div>
+              <h2 style="font-size:1.3rem; margin:0; color:#f8fafc; font-weight:700;">
+                Mündliche B1-Prüfungssimulation
+              </h2>
+              <p style="font-size:0.84rem; color:#94a3b8; margin:0.25rem 0 0 0; line-height:1.5;">
+                Wähle einen Teil, starte das Gespräch und übe mit Mira. Danach siehst du, was schon klappt und was du als Nächstes trainieren kannst.
+              </p>
+            </div>
+
+            <div class="exam-header-controls" style="display:flex; flex-direction:column; align-items:flex-end; gap:0.5rem;">
+              <!-- Mode & Starter Switchers -->
+              <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                <div class="exam-mode-toggle" role="group" aria-label="Prüfungsmodus">
+                  <button class="exam-mode-btn active" id="exam-mode-partner" aria-pressed="true" title="Mira spricht mit dir auf B1-Niveau wie eine Prüfungspartnerin.">
+                    <span>👥</span> Prüfungspartner
+                  </button>
+                  <button class="exam-mode-btn" id="exam-mode-teacher" aria-pressed="false" title="Mira stellt B1-Fragen. Nach Ablauf der Zeit stoppt die Übung automatisch und du erhältst gezieltes Sprachfeedback.">
+                    <span>👩‍🏫</span> Prüfungstraining
+                  </button>
+                </div>
+
+                <div class="exam-starter-toggle" role="group" aria-label="Wer beginnt das Gespräch?">
+                  <span style="font-size:0.75rem; color:#94a3b8; font-weight:600; margin-right:0.15rem;">Initiative:</span>
+                  <button class="starter-chip active" id="starter-chip-mira" data-starter="mira" aria-pressed="true" title="Mira beginnt das Gespräch mit einer kurzen Begrüßung und Frage.">
+                    <span>👩‍🏫</span> Mira beginnt
+                  </button>
+                  <button class="starter-chip" id="starter-chip-user" data-starter="user" aria-pressed="false" title="Du beginnst das Gespräch selbst.">
+                    <span>🎙️</span> Ich beginne
+                  </button>
+                </div>
+              </div>
+
+              <div style="display:flex; align-items:center; gap:0.6rem; font-size:0.75rem; color:#94a3b8; flex-wrap:wrap; justify-content:flex-end;">
+                <div style="display:flex; align-items:center; gap:0.3rem;">
+                  <label for="exam-mic-select">🎙️ Mikrofon:</label>
+                  <select id="exam-mic-select" style="background:rgba(15,23,42,0.8); color:#f1f5f9; border:1px solid rgba(255,255,255,0.15); border-radius:6px; font-size:0.75rem; padding:0.2rem 0.4rem; max-width:210px;">
+                    <option value="">Wähle Mikrofon...</option>
+                  </select>
+                </div>
+                <div style="display:flex; align-items:center; gap:0.3rem;">
+                  <span>Live-Audio:</span>
+                  <span class="exam-engine-chip" id="exam-provider-select" title="Deepgram Nova-3 erkennt deine Sprache; Mira spricht mit deiner gewählten Wiederholen-Stimme.">Pipecat · Deepgram Nova-3</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Teil Navigation Cards -->
+          <div class="exam-teil-nav">
+            <div class="teil-card-btn active" data-teil="1">
+              <div class="teil-pill-meta">
+                <span>AUFGABE 1</span>
+                <span class="teil-duration-tag">⏱ 2:00 MIN</span>
+              </div>
+              <div class="teil-title">Teil 1: Kontaktaufnahme</div>
+              <div style="font-size:0.75rem; color:#94a3b8; margin-top:0.2rem;">Sich kennenlernen & Fragen stellen</div>
+            </div>
+
+            <div class="teil-card-btn" data-teil="2">
+              <div class="teil-pill-meta">
+                <span>AUFGABE 2</span>
+                <span class="teil-duration-tag">⏱ 5:00 MIN</span>
+              </div>
+              <div class="teil-title">Teil 2: Thema diskutieren</div>
+              <div style="font-size:0.75rem; color:#94a3b8; margin-top:0.2rem;">Erfahrungen teilen & Meinung begründen</div>
+            </div>
+
+            <div class="teil-card-btn" data-teil="3">
+              <div class="teil-pill-meta">
+                <span>AUFGABE 3</span>
+                <span class="teil-duration-tag">⏱ 6:00 MIN</span>
+              </div>
+              <div class="teil-title">Teil 3: Gemeinsam planen</div>
+              <div style="font-size:0.75rem; color:#94a3b8; margin-top:0.2rem;">Vorschläge aushandeln & einigen</div>
+            </div>
+          </div>
+
+          <!-- Interactive Exam Task Sheet (Aufgabenblatt) -->
+          <div class="exam-task-sheet" id="exam-task-content">
+            <!-- Dynamically rendered -->
+          </div>
+
+          <div class="exam-voice-stack">
+          <!-- Countdown Timer & Actions Bar -->
+          <div class="exam-timer-bar">
+            <div class="timer-progress-fill" id="exam-timer-fill"></div>
+          <div class="timer-display-group">
+            <div class="timer-clock" id="exam-timer-clock">02:00</div>
+            <div>
+                <div style="font-size:0.85rem; font-weight:700; color:#f1f5f9;" id="exam-status-label">Bereit für die Prüfung</div>
+                <div class="timer-info-label" id="exam-engine-info">Deepgram Nova-3 · deine gewählte Stimme</div>
+                <div class="exam-mic-meter-wrapper" title="Mikrofon-Eingangspegel" style="display:flex; align-items:center; gap:0.35rem; font-size:0.75rem; color:#94a3b8; margin-top:0.25rem;">
+                  <span>🎙️</span>
+                  <div style="width:70px; height:6px; background:rgba(255,255,255,0.12); border-radius:3px; overflow:hidden; display:inline-block; vertical-align:middle;">
+                    <div id="exam-mic-level-fill" style="width:0%; height:100%; background:linear-gradient(90deg, #10b981, #34d399); transition:width 0.05s ease-out; border-radius:3px;"></div>
+                  </div>
+              </div>
+            </div>
+          </div>
+          <div class="voice-presence voice-presence--exam" aria-hidden="true"><div class="voice-orb-halo"></div><div class="voice-orb"><span>m.</span></div></div>
+
+            <div class="timer-controls-group">
+              <button class="btn-exam-action btn-exam-primary" id="btn-exam-start">
+                <span>🎙️</span> Prüfung starten
+              </button>
+              <button class="btn-exam-action btn-exam-secondary" id="btn-exam-mute" disabled>
+                Stummschalten
+              </button>
+              <button class="btn-exam-action btn-exam-secondary" id="btn-exam-interrupt" disabled>
+                Unterbrechen
+              </button>
+              <button class="btn-exam-action btn-exam-secondary" id="btn-exam-next-teil" title="Zum nächsten Prüfungsteil wechseln">
+                <span>⏭</span> Nächster Teil
+              </button>
+              <button class="btn-exam-action btn-exam-secondary" id="btn-exam-evaluate" title="Dein Gespräch mit telc-orientierten Übungskriterien auswerten">
+                <span>🎓</span> Prüfung auswerten
+              </button>
+              <button class="btn-exam-action btn-exam-secondary" id="btn-exam-history" title="Gespeicherte Gesprächsrunden und Übungsergebnisse öffnen">
+                <span>📜</span> Verlauf <span class="exam-history-session-count" id="exam-session-count">0 Gesprächsrunden</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Spoken Transcript -->
+          <div class="exam-transcript-section">
+            <div class="exam-transcript-heading" style="font-size:0.85rem; font-weight:600; color:#cbd5e1; margin-bottom:0.4rem; display:flex; justify-content:space-between; align-items:center;">
+              <span>💬 Live-Prüfungsdialog (Echtzeit-Transkript)</span>
+              <div style="display:flex; align-items:center; gap:0.6rem;">
+                <span class="transcript-part-pill" id="exam-transcript-part-tag">Teil 1</span>
+                <button class="btn-clear-transcript" id="btn-clear-transcript" title="Nur das aktuelle Gespräch leeren; frühere Runden bleiben gespeichert">
+                  🗑️ Gespräch leeren
+                </button>
+              </div>
+            </div>
+            <div class="exam-transcript-box" id="exam-transcript-box">
+              <div class="exam-turn-bubble teacher">
+                <span class="exam-turn-author">Mira (Prüfungspartnerin)</span>
+                <div>Hallo Sahil! Schön, dass wir heute zusammen die B1-Prüfung ablegen. Klicke auf 'Prüfung starten', sobald du bereit bist!</div>
+              </div>
+            </div>
+          </div>
+          </div>
+
+          <!-- Evaluation Scorecard Section -->
+          <div id="exam-scorecard-section" style="display:none;"></div>
+
+          <!-- History & Progress Tracking Section -->
+          <div id="exam-history-section" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Structured B1 Berlin Housing Lesson -->
+      <div class="tab-content" id="pane-lesson">
+        <div class="lesson-card">
+          <div class="lesson-meta">
+            <span class="level-tag">GER B1.1</span>
+            <span style="font-size:0.85rem; color:var(--text-secondary);">Berliner Alltag & Wohnungssuche</span>
+          </div>
+          <h2 style="font-size:1.3rem; margin-bottom:0.4rem;" id="lesson-title">Wohnungsbesichtigung & WG-Bewerbung in Berlin</h2>
+          <p style="font-size:0.9rem; color:var(--text-secondary);" id="lesson-description">
+            Lerne wichtige Fachbegriffe zur Berliner Wohnungssuche: Warmmiete vs. Kaltmiete, Kaution, Selbstauskunft und die korrekte Bildung von Präpositionalverben mit Akkusativ/Dativ.
+          </p>
+
+          <h3 style="font-size:0.95rem; margin-top:1.25rem; font-weight:600;">Wichtiger Wortschatz:</h3>
+          <div class="vocab-grid" id="lesson-vocab-grid">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Interactive Exercise with Hint Ladder -->
+        <div class="exercise-container" id="exercise-box">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:0.8rem; font-weight:700; color:var(--accent-cyan); text-transform:uppercase; letter-spacing:0.05em;" id="exercise-counter">Aufgabe 1 von 3</span>
+            <span style="font-size:0.75rem; background:rgba(255,255,255,0.06); padding:0.2rem 0.5rem; border-radius:4px;" id="exercise-target">Grammatik: Präposition mit Akkusativ</span>
+          </div>
+
+          <p style="font-size:1.05rem; font-weight:600; margin:1rem 0 0.5rem 0;" id="exercise-prompt">
+            Wie fragst du den Vermieter höflich, wann der Besichtigungstermin stattfindet?
+          </p>
+          <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:1rem;" id="exercise-context">
+            Kontext: Du schreibst eine E-Mail für eine 2-Zimmer-Wohnung in Berlin-Prenzlauer Berg.
+          </p>
+
+          <div class="exercise-opts" id="exercise-options-container">
+            <!-- Options or text input inserted here -->
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1rem;">
+            <button class="btn-ctrl" id="btn-request-hint" style="background:rgba(245,158,11,0.12); border-color:rgba(245,158,11,0.3); color:#fcd34d;">
+              <span>💡</span> Brauchst du einen Hinweis? (Stufe <span id="hint-current-level">1</span>/3)
+            </button>
+            <button class="btn-send" id="btn-submit-exercise">
+              Antwort überprüfen
+            </button>
+          </div>
+
+          <!-- Progressive Hint Ladder Output -->
+          <div class="hint-ladder-box" id="hint-ladder-box" style="display:none;">
+            <div style="display:flex; align-items:center; gap:0.5rem; font-weight:700; color:#fbbf24; margin-bottom:0.5rem;">
+              <span>🪜</span>
+              <span>Miras Hinweis-Leiter:</span>
+            </div>
+            <div id="hint-step-1" class="hint-step-item" style="display:none;">
+              <strong style="color:#fcd34d;">Stufe 1 (Regel / Grammatik-Tipp):</strong>
+              <p id="hint-step-1-text" style="font-size:0.85rem; margin-top:0.2rem; color:var(--text-primary);"></p>
+            </div>
+            <div id="hint-step-2" class="hint-step-item" style="display:none;">
+              <strong style="color:#fcd34d;">Stufe 2 (Satzgerüst / Formulierungshilfe):</strong>
+              <p id="hint-step-2-text" style="font-size:0.85rem; margin-top:0.2rem; color:var(--text-primary);"></p>
+            </div>
+            <div id="hint-step-3" class="hint-step-item" style="display:none;">
+              <strong style="color:#fcd34d;">Stufe 3 (Vollständige Musterlösung):</strong>
+              <p id="hint-step-3-text" style="font-size:0.85rem; margin-top:0.2rem; color:var(--text-primary);"></p>
+            </div>
+          </div>
+
+          <!-- Exercise Feedback Output -->
+          <div id="exercise-feedback-card" style="display:none; margin-top:1rem;"></div>
+        </div>
+      </div>
+
+      <!-- TAB: Interactive Shared Whiteboard ("Tafel", Miro-style Canvas) -->
+      <div class="tab-content" id="pane-whiteboard" style="height:100%; min-height:620px; padding:0; position:relative;">
+        <div id="whiteboard-canvas-container" style="width:100%; height:100%; min-height:620px; position:relative; overflow:hidden;"></div>
+      </div>
+
+      <!-- TAB 3: Spaced Repetition (SRS) Mistake Notebook -->
+      <div class="tab-content" id="pane-srs">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+          <div>
+            <h2 style="font-size:1.2rem; font-weight:700;">Fehlernotizbuch & SM-2 Spaced Repetition</h2>
+            <p style="font-size:0.85rem; color:var(--text-secondary);">
+              Wiederhole typische Fehler aus deinen Gesprächen (Präpositionen, Kasus, Wortstellung) nach dem wissenschaftlichen SM-2 Algorithmus.
+            </p>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:1.1rem; font-weight:700; color:var(--accent-cyan);" id="srs-due-count">0 Karten fällig</div>
+            <span style="font-size:0.75rem; color:var(--text-muted);">Tägliche Wiederholung</span>
+          </div>
+        </div>
+
+        <!-- 3D Flippable Flashcard -->
+        <div class="flashcard-stage" id="flashcard-stage">
+          <div class="flashcard-inner">
+            <!-- Front Face -->
+            <div class="flashcard-face flashcard-front">
+              <span style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--accent-cyan); margin-bottom:0.75rem;" id="card-category">Grammatik • Lückentext</span>
+              <h3 style="font-size:1.25rem; font-weight:600; line-height:1.4;" id="card-front-prompt">
+                Lade Karteikarten...
+              </h3>
+              <p style="font-size:0.8rem; color:var(--text-muted); margin-top:1rem;">Klicken zum Umdrehen</p>
+            </div>
+
+            <!-- Back Face -->
+            <div class="flashcard-face flashcard-back">
+              <span style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.05em; color:#34d399; margin-bottom:0.5rem;">Lösung & Erklärung</span>
+              <h3 style="font-size:1.2rem; font-weight:700; color:#fff;" id="card-back-answer">
+                ...
+              </h3>
+              <p style="font-size:0.85rem; color:var(--text-secondary); margin-top:0.6rem; font-style:italic;" id="card-back-explanation">
+                ...
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- SM-2 Rating Controls -->
+        <div class="srs-ratings-bar" id="srs-ratings-bar">
+          <button class="btn-rate again" data-grade="1" title="Gar nicht gewusst (Intervall neu starten)">
+            1: Nochmals
+          </button>
+          <button class="btn-rate hard" data-grade="3" title="Mit Mühe erinnert">
+            3: Schwer
+          </button>
+          <button class="btn-rate good" data-grade="4" title="Korrekt nach kurzem Nachdenken">
+            4: Gut
+          </button>
+          <button class="btn-rate easy" data-grade="5" title="Sofort und fehlerfrei gewusst">
+            5: Einfach
+          </button>
+        </div>
+
+        <!-- Mistakes History Table -->
+        <div style="margin-top:2rem;">
+          <h3 style="font-size:1rem; font-weight:600; margin-bottom:0.75rem;">Gespeicherte Fehlerkorrekturen:</h3>
+          <div id="mistakes-table-container" style="background:var(--bg-secondary); border:1px solid var(--border-subtle); border-radius:var(--radius-md); overflow:hidden;">
+            <div style="padding:1rem; color:var(--text-muted); font-size:0.85rem; text-align:center;">
+              Noch keine Fehler protokolliert. Sprich mit Mira, um dein Fehlernotizbuch aufzubauen!
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: Profile & Mira Settings -->
+      <div class="tab-content" id="pane-settings">
+        <h2 style="font-size:1.2rem; font-weight:700; margin-bottom:0.5rem;">Lernprofil & Gesprächseinstellungen</h2>
+        <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:1.5rem;">
+          Passe Mira an dein Lerntempo und deine beruflichen Ziele als Software Engineer in Berlin an.
+        </p>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1.5rem;">
+          <!-- Learner Card -->
+          <div class="lesson-card">
+            <h3 style="font-size:1rem; font-weight:600; margin-bottom:1rem; color:var(--accent-cyan);">Lernender: Sahil</h3>
+            <div style="display:flex; flex-direction:column; gap:0.75rem; font-size:0.9rem;">
+              <div>
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">Muttersprache:</label>
+                <input type="text" id="prof-native-lang" value="Punjabi (ਪੰਜਾਬੀ)" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;" readonly>
+              </div>
+              <div>
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">Grammatik-Erklärungssprache:</label>
+                <select id="prof-expl-lang" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+                  <option value="en" selected>English (standard)</option>
+                  <option value="pa">Punjabi / ਪੰਜਾਬੀ (ਮਾਂ ਬੋਲੀ ਨਾਲ ਵਿਆਕਰਣ ਸਮਝੋ)</option>
+                  <option value="de">Deutsch (Volle Immersion)</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">Zielniveau:</label>
+                <select id="prof-level-select" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+                  <option value="A2">A2 (Elementare Sprachverwendung)</option>
+                  <option value="B1" selected>B1 (Selbstständige Sprachverwendung - Berlin Ready)</option>
+                  <option value="B2">B2 (Berufssprache Software Engineering)</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">Fokus & Karriere:</label>
+                <input type="text" id="prof-goals" value="Wohnungssuche Berlin, Tech Interviews, Arbeitsalltag" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+              </div>
+            </div>
+          </div>
+
+          <!-- Mira Voice and Teaching Card -->
+          <div class="lesson-card">
+            <h3 style="font-size:1rem; font-weight:600; margin-bottom:1rem; color:#8b5cf6;">Mira · Stimme & Unterricht</h3>
+            <div style="display:flex; flex-direction:column; gap:0.75rem; font-size:0.9rem;">
+              <div>
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">Persönlichkeit & Stil:</label>
+                <select id="mira-personality" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+                  <option value="friendly_encouraging" selected>Freundlich, geduldig & ermutigend</option>
+                  <option value="direct_structured">Direkt & prüfungsorientiert</option>
+                  <option value="berlin_colloquial">Berlinerisch & alltagsnah</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">Korrektur-Fokus:</label>
+                <select id="mira-correction-style" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+                  <option value="micro_delayed" selected>Verzögert (1-2 Mikrokontrollen am Gesprächsende)</option>
+                  <option value="immediate">Sofortige Unterbrechung bei Grammatikfehlern</option>
+                </select>
+              </div>
+              <div>
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">KI-Gehirn (LLM Provider):</label>
+
+                <select id="mira-llm-provider" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+                  <option value="openrouter" selected>🌐 OpenRouter (Claude, Llama 3.3, Gemini)</option>
+                  <option value="ollama">💻 Ollama (Lokales Modell)</option>
+                  <option value="deterministic">📐 Pädagogische Regel-Engine (Offline)</option>
+                </select>
+              </div>
+              <div id="openrouter-settings-group">
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-bottom:0.25rem;">OpenRouter API Key:</label>
+                <input type="password" id="openrouter-api-key" placeholder="sk-or-v1-..." style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+                <label style="display:block; font-size:0.75rem; color:var(--text-muted); margin-top:0.5rem; margin-bottom:0.25rem;">OpenRouter Modell:</label>
+                <input type="text" id="openrouter-model" value="meta-llama/llama-3.3-70b-instruct" placeholder="z.B. anthropic/claude-3.5-sonnet" style="width:100%; background:var(--bg-primary); border:1px solid var(--border-subtle); color:var(--text-primary); padding:0.4rem 0.6rem; border-radius:4px;">
+              </div>
+              <div style="margin-top:0.5rem;">
+                <button class="btn-send" id="btn-save-settings" style="width:100%;">Einstellungen speichern</button>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Export and Reset Controls -->
+        <div class="lesson-card" style="margin-top:1.5rem;">
+          <h3 style="font-size:0.95rem; font-weight:600; margin-bottom:0.5rem;">Datenschutz & Lernerdaten (DSGVO konform)</h3>
+          <p style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:1rem;">
+            Deine Lerndaten und Fehlerprotokolle werden lokal in SQLite gespeichert. Du kannst sie jederzeit exportieren oder komplett zurücksetzen.
+          </p>
+          <div style="display:flex; gap:0.75rem;">
+            <button class="btn-ctrl" id="btn-export-data">
+              <span>📥</span> Alle Daten exportieren (.json)
+            </button>
+            <button class="btn-ctrl btn-stop" id="btn-reset-data">
+              <span>⚠️</span> Lernstand zurücksetzen
+            </button>
+          </div>
+        </div>
+      </div>
+
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Push-to-Talk Transcript Confirmation Modal -->
+  <!-- Crucial: Speech transcription errors are NOT penalized as language mistakes -->
+  <div class="modal-backdrop" id="transcript-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title">🎙️ Erkannte Sprache überprüfen</h3>
+        <span style="font-size:0.75rem; color:var(--text-muted);">Vor dem Absenden korrigieren</span>
+      </div>
+      <p style="font-size:0.82rem; color:var(--text-secondary);">
+        Prüfe bitte, ob dein Mikrofon deine Aussprache korrekt erkannt hat. Korrigiere eventuelle Erkennungsfehler im Textfeld:
+      </p>
+      <textarea id="transcript-text" placeholder="Hier erscheint der gesprochene Text..."></textarea>
+      <div class="modal-actions">
+        <button class="btn-ctrl" id="btn-modal-cancel">Abbrechen</button>
+        <button class="btn-send" id="btn-modal-confirm">Bestätigen & Senden</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scenario Hub Modal -->
+  <div class="modal-backdrop" id="scenario-modal">
+    <div class="modal-card scenario-modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">🎭 Situation & Prüfungs-Szenarien</h3>
+          <span style="font-size:0.8rem; color:var(--text-muted);">Goethe / telc B1/B2 Vorbereitung, Alltag in Deutschland & Eigene Situationen</span>
+        </div>
+        <button class="modal-close-btn" id="btn-close-scenarios">✕</button>
+      </div>
+
+      <!-- Filter Categories -->
+      <div class="scenario-filter-bar">
+        <button class="scenario-filter-chip active" data-cat="all">Alle</button>
+        <button class="scenario-filter-chip" data-cat="exam">🏆 Goethe / telc B1</button>
+        <button class="scenario-filter-chip" data-cat="daily_life">🏙️ Alltag in Deutschland</button>
+        <button class="scenario-filter-chip" data-cat="tech_work">💻 Tech & Beruf</button>
+        <button class="scenario-filter-chip" data-cat="custom">✨ Eigene Situationen</button>
+      </div>
+
+      <!-- Scenarios List Grid -->
+      <div class="scenarios-grid" id="scenarios-grid">
+        <div style="padding:2rem; text-align:center; color:var(--text-muted);">Lade Situationen...</div>
+      </div>
+
+      <!-- Custom Scenario Creator Accordion -->
+      <div class="custom-scenario-creator" id="custom-creator-box">
+        <div class="creator-header" id="btn-toggle-creator">
+          <span>➕ <strong>Neue Situation auf Zuruf erstellen</strong></span>
+          <span id="creator-arrow">▼</span>
+        </div>
+        <form id="form-custom-scenario" style="display:none; margin-top:1rem;">
+          <div class="form-row">
+            <label>Titel der Situation:</label>
+            <input type="text" id="cust-title" placeholder="z.B. Gehaltsverhandlung mit Head of Engineering in München" required />
+          </div>
+          <div class="form-row-2">
+            <div>
+              <label>Kategorie:</label>
+              <select id="cust-category">
+                <option value="tech_work">Tech & Beruf</option>
+                <option value="exam">Goethe / telc Prüfung</option>
+                <option value="daily_life">Alltag in Deutschland</option>
+                <option value="custom">Individuell</option>
+              </select>
+            </div>
+            <div>
+              <label>CEFR Niveau:</label>
+              <select id="cust-level">
+                <option value="A2">A2 (Elementar)</option>
+                <option value="B1" selected>B1 (Mittelstufe)</option>
+                <option value="B2">B2 (Berufssprache)</option>
+                <option value="C1">C1 (Experte)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <label>Rolle & Instruktion für Mira (z.B. Du bist der Prüfer / Vermieter / Tech Lead...):</label>
+            <textarea id="cust-role" rows="2" placeholder="Du bist Herr Wagner, Head of Engineering bei einem Softwareunternehmen. Sahil verhandelt sein Gehalt als Senior AI Engineer..." required></textarea>
+          </div>
+          <div class="form-row">
+            <label>Kommunikatives Ziel:</label>
+            <input type="text" id="cust-goal" placeholder="z.B. Gehaltsvorstellung begründen, Weiterbildungsbudget aushandeln" />
+          </div>
+          <div class="form-row">
+            <label>Wichtige Fachbegriffe / Vokabeln (kommagetrennt):</label>
+            <input type="text" id="cust-vocab" placeholder="das Grundgehalt, die Zielvereinbarung, der Bonus, die betriebliche Altersvorsorge" />
+          </div>
+          <div style="text-align:right; margin-top:0.8rem;">
+            <button type="submit" class="btn-send">Situation speichern & direkt starten</button>
+          </div>
+        </form>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

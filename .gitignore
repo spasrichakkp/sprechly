@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.ruff_cache/
+.coverage
+htmlcov/
+*.db
+*.sqlite3
+.env
+node_modules/
+.DS_Store
+*service_account*.json
+*.key.json
+.logs/
+.pytest_cache/
