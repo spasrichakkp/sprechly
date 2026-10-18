@@ -12,6 +12,7 @@ You run it yourself (on your computer or your own server) and bring your own API
 
 - [Features](#features)
 - [Screenshots](#screenshots)
+- [Cost compared with paid apps](#cost-compared-with-paid-apps)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [First start](#first-start)
@@ -54,6 +55,43 @@ You run it yourself (on your computer or your own server) and bring your own API
 ![B1 Prüfungstraining in the light theme](docs/screenshots/exam-light.png)
 
 </details>
+
+## Cost compared with paid apps
+
+Sprechly itself is free. You only pay the speech and AI providers for what you actually use, at their prices and with no markup.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cost-comparison-dark.svg">
+  <img alt="Bar chart of monthly cost in US dollars. Sprechly: $0.20 for text features and mock exams only, $2.10 for 2 hours of live voice, $5.20 for 5 hours, $10.40 for 10 hours. Paid apps: Talkpal $9.99, Praktika $12.00, Speak $14.99, Langua $19.99, SmarterGerman SG Chatbot $23.00, Duolingo Max $29.99." src="docs/cost-comparison-light.svg" width="100%">
+</picture>
+
+<details>
+<summary>The same numbers as a table</summary>
+
+| Option | Monthly cost (US$) | What you get |
+| --- | ---: | --- |
+| Sprechly: text features and mock exams only | ~0.20 | Typed chat, Tafel, Satzmaschine on free models; about 4 Modelltests at ~5 ¢ each |
+| Sprechly: 2 h live voice | ~2.10 | Pay per use |
+| Sprechly: 5 h live voice | ~5.20 | Pay per use |
+| Sprechly: 10 h live voice (≈ 20 min a day) | ~10.40 | Pay per use |
+| Talkpal | 9.99 | Subscription |
+| Praktika | 12.00 | Subscription |
+| Speak | 14.99 | Subscription |
+| Langua | 19.99 | Subscription |
+| SmarterGerman SG Chatbot (B1 exam practice) | 23.00 | Subscription, 1-month plan |
+| Duolingo Max | 29.99 | Subscription |
+
+</details>
+
+**How the Sprechly numbers are estimated:**
+
+- A live voice call costs about **$1.04 per hour**: Deepgram Nova-3 speech recognition streams the whole call at $0.0077/min (≈ $0.46/h), and Mira's Aura-2 voice costs $0.030 per 1,000 characters (≈ $0.58/h if she speaks about 40 % of the time). Mira's replies use free OpenRouter models, so they add nothing or a fraction of a cent.
+- Typed practice, Tafel corrections and the Satzmaschine also run on free models. A full Modelltest costs about 2–5 ¢ on two inexpensive models.
+- Deepgram's current promotional rate for Nova-3 is lower, and new Deepgram accounts get free starter credit, so your first months can cost less.
+
+**Be fair to the subscriptions:** they charge a flat price however much you practise, while Sprechly grows with use. At about 10 hours of live voice a month, Sprechly costs roughly the same as the cheapest subscription. It is cheapest for learners who practise a few hours a month, or who mainly use the exam training, Satzmaschine and typed chat.
+
+App prices are the monthly-plan list prices reported in 2026 reviews and vendor pages ([ISSEN](https://www.issen.com/blog/ai-german-speaking-practice-apps/), [Praktika](https://praktika.ai/blog/duolingo-alternative-german), [Lingoda](https://www.lingoda.com/blog/en/best-apps-to-learn-german/), [SmarterGerman](https://smartergerman.com/chatbot/)). They vary by country, plan and promotion, and some apps have free tiers (Duolingo has reportedly made video calls free for all users), so check the current price before you compare. Deepgram rates: [Deepgram pricing summary](https://flexprice.io/pricing-index/deepgram); confirm on Deepgram's own pricing page.
 
 ## Requirements
 
@@ -221,7 +259,7 @@ frontend/                browser app: plain JavaScript modules and CSS, no build
 tests/                   Node tests for the frontend
 scripts/                 setup, start-mira, sprechly-admin: .sh for macOS/Linux,
                          .cmd + .ps1 for Windows
-docs/screenshots/        images used in this README
+docs/                    README images: screenshots and the cost chart (docs/cost_chart.py)
 ```
 
 **Tech stack:** FastAPI, SQLAlchemy 2.0 (async SQLite/PostgreSQL), Pydantic v2, [Pipecat](https://github.com/pipecat-ai/pipecat) for the real-time voice pipeline, Deepgram (speech recognition and voice), OpenRouter (language models), ReportLab (PDF), vanilla JavaScript ES modules.
