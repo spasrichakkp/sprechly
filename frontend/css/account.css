@@ -1,0 +1,85 @@
+/* Settings → Dein Konto and the admin's invites and accounts. Colours: tokens of redesign.css. */
+
+.account-card[hidden] { display: none; }
+
+.account-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.account-title { margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--m-brand); }
+.account-meta { margin: 0; color: var(--m-muted); font-size: 0.82rem; }
+.account-badge { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--m-tint); color: var(--m-brand); font-size: 0.7rem; font-weight: 700; vertical-align: middle; }
+
+.account-details { margin-top: 12px; }
+.account-details summary { color: var(--m-muted); font-size: 0.85rem; cursor: pointer; }
+
+.account-form { display: flex; flex-direction: column; gap: 10px; max-width: 360px; margin-top: 10px; }
+.account-form-row { flex-direction: row; flex-wrap: wrap; align-items: flex-end; max-width: none; }
+.account-form-row label:first-child { flex: 1 1 220px; }
+.account-form-row label:not(:first-child) { flex: 0 1 110px; }
+.account-form label { display: flex; flex-direction: column; gap: 4px; color: var(--m-subtle); font-size: 0.75rem; }
+
+.account-form input,
+.invite-link-row input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--m-line);
+  border-radius: 4px;
+  background: var(--m-bg);
+  color: var(--m-text);
+}
+
+.account-message { min-height: 1.1em; margin: 6px 0 0; color: var(--m-muted); font-size: 0.8rem; }
+.account-message.error,
+#pane-settings .account-message.error { color: var(--m-red) !important; } /* beats redesign.css's muted settings text */
+
+/* The account's own OpenRouter key */
+.account-key { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--m-line); }
+.account-subtitle { margin: 0 0 4px; font-size: 0.9rem; font-weight: 600; color: var(--m-text); }
+.account-key a { color: var(--m-brand); }
+.account-key-status { margin: 10px 0 0; font-size: 0.82rem; color: var(--m-muted); }
+#pane-settings .account-key-status[data-state="saved"] { color: var(--m-green) !important; }
+#pane-settings .account-key-status[data-state="missing"] { color: var(--m-red) !important; }
+.account-key .account-form-row label:first-child { flex: 1 1 260px; }
+.account-key .account-form-row button { flex: 0 0 auto; }
+.account-form-row button[hidden] { display: none; }
+
+.invite-created {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--m-green) 45%, transparent);
+  border-radius: var(--m-radius-sm);
+  background: var(--m-green-bg);
+  animation: invite-in 220ms ease-out both;
+}
+.invite-created[hidden] { display: none; }
+.invite-created code { color: var(--m-text); font-size: 1rem; font-weight: 700; letter-spacing: 1px; }
+.invite-link-row { display: flex; gap: 8px; }
+
+@keyframes invite-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite-created { animation: none; }
+}
+
+.account-table-wrap { overflow-x: auto; margin-top: 10px; }
+.account-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.account-table th { padding: 6px 8px; border-bottom: 1px solid var(--m-line); color: var(--m-subtle); font-weight: 600; text-align: left; white-space: nowrap; }
+.account-table td { padding: 7px 8px; border-bottom: 1px solid var(--m-line); vertical-align: middle; }
+.account-table td.empty { color: var(--m-subtle); text-align: center; }
+.account-table button { padding: 3px 9px; border: 1px solid var(--m-line); border-radius: 6px; background: transparent; color: var(--m-text); font-size: 0.78rem; cursor: pointer; }
+.account-table button:hover { border-color: var(--m-brand); }
+
+.status-pill { padding: 1px 8px; border-radius: 999px; background: var(--m-soft); color: var(--m-muted); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+.status-pill.active { background: var(--m-green-bg); color: var(--m-green); }
+.status-pill.revoked,
+.status-pill.inactive { color: var(--m-red); }
+
+@media (max-width: 640px) {
+  .account-form-row label:not(:first-child) { flex: 1 1 40%; }
+  .invite-link-row { flex-direction: column; }
+}

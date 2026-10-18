@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sprechly · Speak German out loud with Mira</title>
+  <meta name="description" content="Sprechly is live German speaking practice with Mira, an AI tutor who listens, corrects you on a whiteboard and gets you ready for B1 and B2 speaking exams.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      const theme = localStorage.getItem('sprechly_theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch (_) { /* storage blocked: follow the system */ }
+  </script>
+  <link rel="stylesheet" href="/css/redesign.css">
+  <link rel="stylesheet" href="/css/site.css">
+</head>
+<body class="site">
+  <header class="site-header">
+    <div class="wrap">
+      <a class="site-brand" href="/" aria-label="Sprechly home"><span class="brand-badge">s.</span>Sprechly</a>
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/about">About</a>
+        <a href="/faq">FAQ</a>
+        <a class="nav-only-sm" href="/login" data-auth-link>Log in</a>
+      </nav>
+      <div class="site-actions">
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch light or dark theme">
+          <svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+          <svg class="theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+        <a class="btn btn-ghost" href="/login" data-auth-link>Log in</a>
+        <a class="btn btn-primary" href="/login?register" data-invite-open>Get invited</a>
+        <button class="icon-btn nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <span class="pill reveal"><span class="dot"></span>Invite-only beta · B1 &amp; B2</span>
+          <h1 class="reveal" data-delay="1">Stop reading German.<br><span class="serif">Start speaking it.</span></h1>
+          <p class="hero-lead reveal" data-delay="2">Mira is your AI German tutor on a live voice call. She listens, waits for you to finish, and quietly writes your mistakes on a whiteboard, so you keep talking.</p>
+          <div class="hero-cta reveal" data-delay="3">
+            <a class="btn btn-primary btn-lg" href="/login?register" data-invite-open>
+              Get your invite
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="#try">Try a mini lesson</a>
+          </div>
+          <div class="hero-proof reveal" data-delay="3">
+            <span class="pill">🎙️ Real voice calls</span>
+            <span class="pill">✍️ Live corrections</span>
+            <span class="pill">🌍 Explained in 30 languages</span>
+          </div>
+        </div>
+
+        <div class="hero-visual reveal" data-delay="2">
+          <div class="float-note a">
+            <span class="float-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16l5-5 4 4 7-8"/></svg></span>
+            <span><b>15 min</b><small>you spoke today</small></span>
+          </div>
+          <div class="card call-mock" data-hero-call aria-label="Sample call with Mira">
+            <div class="call-top">
+              <span class="orb" data-state="idle"></span>
+              <span class="who"><b>Mira</b><small>Deutschlehrerin · <span data-call-status>bereit</span></small></span>
+              <span class="call-timer"><span class="call-live"></span><span data-call-timer>01:14</span></span>
+            </div>
+            <div class="call-feed" data-call-feed aria-live="off"></div>
+            <div class="tafel-card" aria-hidden="true">
+              <span class="tag">Tafel · 1 Korrektur</span>
+              <div class="line">Ich <s>habe</s><span class="fix">bin</span> ins Kino <span class="hl">gegangen</span>.</div>
+              <div class="rule">📘 <span><b>gehen</b> ist Bewegung → Perfekt mit <b>sein</b>.</span></div>
+            </div>
+            <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="float-note b">
+            <span class="float-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></span>
+            <span><b>B1 · Teil 2</b><small>mock exam ready</small></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Speaking time -->
+    <section class="section-tight">
+      <div class="wrap">
+        <div class="card talk-time reveal">
+          <div>
+            <span class="eyebrow">The problem</span>
+            <h2>In class, you barely get to speak.</h2>
+            <div class="big-number" aria-hidden="true">5×</div>
+            <p class="muted">more of <em>your own</em> speaking in one 30-minute call with Mira than in a 90-minute group class.</p>
+          </div>
+          <div>
+            <div class="bars">
+              <div class="bar-row">
+                <div class="bar-label"><span>Group class · 90 min, 12 learners</span><span>≈ 3 min</span></div>
+                <div class="bar-track"><div class="bar-fill" style="--w: 10%"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-label"><span>Language app · tapping &amp; reading</span><span>≈ 0 min</span></div>
+                <div class="bar-track"><div class="bar-fill" style="--w: 2%"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-label"><span><b>Sprechly · one 30-min call</b></span><span>≈ 15 min</span></div>
+                <div class="bar-track"><div class="bar-fill brand" style="--w: 50%"></div></div>
+              </div>
+            </div>
+            <p class="footnote">Your own speaking time, estimated. Class: the teacher talks ~60 % and the rest is shared by 12 learners. Sprechly: you speak about half of the call.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="section-head center reveal">
+          <span class="eyebrow">How it works</span>
+          <h2>Talk. See it. <span class="serif brand-text">Keep it.</span></h2>
+        </div>
+        <div class="steps">
+          <article class="step reveal">
+            <div class="step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+            <h3>Call Mira</h3>
+            <p>Pick a situation (Bürgeramt, Arzt, Wohnungssuche) or just chat. No typing needed.</p>
+          </article>
+          <article class="step reveal" data-delay="1">
+            <div class="step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 9h6M7 12.5h9M8 21l4-4 4 4"/></svg></div>
+            <h3>Watch the Tafel</h3>
+            <p>Mistakes land on a whiteboard: struck through, fixed, with the rule beside them.</p>
+          </article>
+          <article class="step reveal" data-delay="2">
+            <div class="step-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V6a2 2 0 0 1 2-2h11l3 3v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 12l3 3 5-6"/></svg></div>
+            <h3>Fix it for good</h3>
+            <p>Every mistake becomes a review card that comes back just before you forget it.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section class="section" id="features">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <span class="eyebrow">Everything in one place</span>
+          <h2>A tutor, a whiteboard and an exam coach.</h2>
+        </div>
+        <div class="bento">
+          <article class="card tile span-3 wide-sm reveal" data-orb-states>
+            <span class="label">Einfach Reden</span>
+            <h3>Natural voice calls</h3>
+            <p>Mira waits while you think, lets you interrupt and asks one question at a time.</p>
+            <div class="tile-visual">
+              <div class="mini-orb-row">
+                <span class="orb" data-state="idle"></span>
+                <div class="state-chips">
+                  <span data-state-chip="idle">ready</span>
+                  <span data-state-chip="listening">listening</span>
+                  <span data-state-chip="thinking">thinking</span>
+                  <span data-state-chip="speaking">speaking</span>
+                </div>
+              </div>
+            </div>
+          </article>
+          <article class="card tile span-3 wide-sm reveal" data-delay="1">
+            <span class="label">Prüfungstraining</span>
+            <h3>B1 &amp; B2 mock exams</h3>
+            <p>telc-style Teil 1, 2 and 3 with a timer, a partner and a scored report.</p>
+            <div class="tile-visual">
+              <div style="display:grid;justify-items:center">
+                <div class="score-ring" style="--p: 0.84">
+                  <svg viewBox="0 0 150 150" aria-hidden="true">
+                    <defs><linearGradient id="ring-grad" x1="0" x2="1"><stop offset="0" stop-color="var(--m-brand)"/><stop offset="1" stop-color="var(--m-green)"/></linearGradient></defs>
+                    <circle class="track" cx="75" cy="75" r="60"/>
+                    <circle class="value" cx="75" cy="75" r="60"/>
+                  </svg>
+                  <div class="center"><b>63</b><small>of 75 points</small></div>
+                </div>
+                <div class="teile"><span class="ok">Teil 1 ✓</span><span class="ok">Teil 2 ✓</span><span>Teil 3</span></div>
+              </div>
+            </div>
+          </article>
+          <article class="card tile span-2 reveal">
+            <span class="label">Tafel</span>
+            <h3>Corrections you can see</h3>
+            <div class="tile-visual">
+              <div class="tafel-card" style="transform: rotate(-1.5deg)">
+                <span class="tag">Kasus</span>
+                <div class="line">Ich helfe <s>meinen</s><span class="fix">meinem</span> Bruder.</div>
+                <div class="rule">📘 <span>helfen + Dativ</span></div>
+              </div>
+            </div>
+          </article>
+          <article class="card tile span-2 reveal" data-delay="1">
+            <span class="label">Notizbuch</span>
+            <h3>Smart review cards</h3>
+            <div class="tile-visual">
+              <div class="flash-stack">
+                <div class="flash"></div>
+                <div class="flash"></div>
+                <div class="flash"><b><span class="art-der">der</span> Bahnhof</b><small>die Bahnhöfe</small><span class="due">due today</span></div>
+              </div>
+            </div>
+          </article>
+          <article class="card tile span-2 reveal" data-delay="2">
+            <span class="label">Your language</span>
+            <h3>Grammar explained your way</h3>
+            <div class="tile-visual">
+              <div class="marquee" aria-label="Explanations in 30 languages, for example English, Hindi, Arabic, Turkish">
+                <div class="marquee-track">
+                  <span>English</span><span>ਪੰਜਾਬੀ</span><span>हिन्दी</span><span>اردو</span><span>বাংলা</span><span>Türkçe</span><span>العربية</span><span>Español</span>
+                  <span>English</span><span>ਪੰਜਾਬੀ</span><span>हिन्दी</span><span>اردو</span><span>বাংলা</span><span>Türkçe</span><span>العربية</span><span>Español</span>
+                </div>
+                <div class="marquee-track rev">
+                  <span>Українська</span><span>Polski</span><span>中文</span><span>தமிழ்</span><span>Français</span><span>فارسی</span><span>Tiếng Việt</span><span>Русский</span>
+                  <span>Українська</span><span>Polski</span><span>中文</span><span>தமிழ்</span><span>Français</span><span>فارسی</span><span>Tiếng Việt</span><span>Русский</span>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Try it -->
+    <section class="section" id="try">
+      <div class="wrap">
+        <div class="section-head center reveal">
+          <span class="eyebrow">Try it right here</span>
+          <h2>Two minutes with <span class="serif brand-text">Mira's way</span> of teaching.</h2>
+        </div>
+        <div class="demo-grid">
+          <article class="card demo reveal" data-word-order>
+            <h3>The Satzmaschine</h3>
+            <p>Tap a block to move it to the front. Watch what the verb does.</p>
+            <div class="demo-stage">
+              <div class="wo-sentence" data-wo-line aria-live="polite"></div>
+              <div class="demo-hint" data-wo-hint></div>
+            </div>
+            <div class="legend">
+              <span><i style="background: color-mix(in srgb, #6aa8ff 60%, transparent)"></i>Subject</span>
+              <span><i style="background: color-mix(in srgb, var(--m-red) 60%, transparent)"></i>Verb</span>
+              <span><i style="background: color-mix(in srgb, var(--m-amber) 60%, transparent)"></i>Time</span>
+              <span><i style="background: color-mix(in srgb, var(--m-green) 60%, transparent)"></i>Manner</span>
+              <span><i style="background: color-mix(in srgb, var(--m-brand) 60%, transparent)"></i>Place</span>
+            </div>
+          </article>
+          <article class="card demo reveal" data-delay="1" data-hint-ladder>
+            <h3>The hint ladder</h3>
+            <p>Mira doesn't blurt out answers. Guess wrong on purpose and see.</p>
+            <div class="demo-stage">
+              <div class="ladder-q" data-ladder-q></div>
+              <div class="ladder-options" data-ladder-options></div>
+              <div class="ladder-rungs" data-ladder-rungs aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="ladder-say" data-ladder-say aria-live="polite"><span class="orb" data-state="speaking"></span></div>
+              <button class="btn btn-ghost ladder-next" type="button" data-ladder-next hidden>Next question →</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Invite CTA -->
+    <section class="section">
+      <div class="wrap">
+        <div class="card cta-band reveal" id="invite">
+          <div>
+            <span class="eyebrow">Invite-only</span>
+            <h2>Got a golden ticket?</h2>
+            <p>Sprechly is open by invitation while we keep Mira fast and patient for everyone. Paste your code and you're in.</p>
+          </div>
+          <div>
+            <div class="ticket">
+              <div class="ticket-main">
+                <small>Einladung · Admit one</small>
+                <h3>Your seat at Mira's table</h3>
+                <form class="ticket-form" data-invite-form>
+                  <label class="sr-only" for="home-invite-code">Invite code</label>
+                  <input id="home-invite-code" name="code" placeholder="ABCD-EFGH-JKMN" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                  <button type="submit">Redeem</button>
+                </form>
+              </div>
+              <div class="ticket-stub" aria-hidden="true">Sprechly</div>
+            </div>
+            <p class="ticket-note">No code yet? <a href="#" data-invite-open>Here's how to get one →</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div>
+          <a class="site-brand" href="/"><span class="brand-badge">s.</span>Sprechly</a>
+          <p>Affordable live German speaking practice with Mira, your AI tutor.</p>
+        </div>
+        <div>
+          <h4>Product</h4>
+          <nav aria-label="Product"><a href="/#how">How it works</a><a href="/#try">Try a demo</a></nav>
+        </div>
+        <div>
+          <h4>Sprechly</h4>
+          <nav aria-label="Company"><a href="/about">About</a><a href="/faq">FAQ</a><a href="/login" data-auth-link>Log in</a></nav>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© <span id="year">2026</span> Sprechly · Open source under AGPL-3.0, built on FreeLingo.</span>
+        <span>Mira is an AI. Practice scores are not official Goethe or telc certificates.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/site/site.js"></script>
+  <script type="module" src="/js/site/hero-call.js"></script>
+  <script type="module" src="/js/site/word-order.js"></script>
+  <script type="module" src="/js/site/hint-ladder.js"></script>
+</body>
+</html>

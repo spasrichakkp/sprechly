@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sprechly • Anmelden</title>
+  <meta name="description" content="Melde dich bei Sprechly an, oder registriere dich mit deinem Einladungscode.">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      const theme = localStorage.getItem('sprechly_theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch (_) { /* storage blocked: follow the system */ }
+  </script>
+  <link rel="stylesheet" href="/css/redesign.css">
+  <link rel="stylesheet" href="/css/auth.css">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <a class="auth-brand" href="/" aria-label="Sprechly Startseite">
+      <span class="brand-badge">s.</span>
+      <span class="brand-name">Sprechly</span>
+    </a>
+    <h1 class="auth-title" id="auth-title">Willkommen zurück</h1>
+    <p class="auth-lead" id="auth-lead">Sprich Deutsch mit Mira, deiner KI-Deutschlehrerin.</p>
+
+    <div class="auth-tabs" role="tablist" aria-label="Anmelden oder registrieren">
+      <button class="auth-tab" role="tab" id="tab-login" aria-controls="login-form" aria-selected="true">Anmelden</button>
+      <button class="auth-tab" role="tab" id="tab-register" aria-controls="register-form" aria-selected="false">Mit Einladung registrieren</button>
+    </div>
+
+    <form class="auth-form" id="login-form" role="tabpanel" aria-labelledby="tab-login" novalidate>
+      <div class="auth-field">
+        <label for="login-username">Benutzername</label>
+        <input id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="auth-field">
+        <label for="login-password">Passwort</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <p class="auth-message" id="login-message" role="alert"></p>
+      <button class="auth-submit" type="submit">Anmelden</button>
+    </form>
+
+    <form class="auth-form" id="register-form" role="tabpanel" aria-labelledby="tab-register" novalidate hidden>
+      <div class="auth-field">
+        <label for="reg-invite">Einladungscode</label>
+        <input id="reg-invite" name="invite_code" class="invite-input" placeholder="ABCD-EFGH-JKMN" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      </div>
+      <div class="auth-field">
+        <label for="reg-display-name">Dein Name (so spricht Mira dich an)</label>
+        <input id="reg-display-name" name="display_name" maxlength="40" autocomplete="given-name" required>
+      </div>
+      <div class="auth-field">
+        <label for="reg-native-language">Muttersprache</label>
+        <select id="reg-native-language" name="native_language" required></select>
+      </div>
+      <div class="auth-field">
+        <label for="reg-username">Benutzername</label>
+        <input id="reg-username" name="username" maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <small>3–30 Zeichen: Kleinbuchstaben, Ziffern, Punkt, Bindestrich oder Unterstrich.</small>
+      </div>
+      <div class="auth-field">
+        <label for="reg-password">Passwort</label>
+        <input id="reg-password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+        <small id="reg-password-hint">Mindestens 10 Zeichen.</small>
+      </div>
+      <p class="auth-message" id="register-message" role="alert"></p>
+      <button class="auth-submit" type="submit">Konto erstellen</button>
+    </form>
+
+    <p class="auth-foot"><a href="/">← Zur Startseite</a> · <a href="/faq">Wie bekomme ich eine Einladung?</a></p>
+    <p class="auth-foot">Sprechly ist nur mit Einladung nutzbar. Mira ist eine KI, keine Prüferin: Ergebnisse sind keine offiziellen Zertifikate.</p>
+  </main>
+  <script type="module" src="/js/login.js"></script>
+</body>
+</html>

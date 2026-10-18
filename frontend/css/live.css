@@ -1,0 +1,108 @@
+/* Live conversation is the primary workspace. */
+.live-panel { flex: 0 0 auto; padding: clamp(16px, 2.2vw, 26px); margin: 0; border-bottom: 1px solid hsl(165 30% 24%); background: radial-gradient(ellipse at top right, hsl(165 45% 16% / .65), transparent 75%), hsl(220 30% 10%); }
+.live-eyebrow { display: flex; align-items: center; gap: 9px; color: hsl(163 52% 72%); font-size: 10px; font-weight: 700; letter-spacing: .16em; }
+.live-nav-dot { display: inline-block; width: 7px; height: 7px; background: hsl(163 70% 66%); border-radius: 50%; flex-shrink: 0; }
+.live-panel h2 { margin: 8px 0 6px; font-size: clamp(26px, 2.5vw, 36px); font-weight: 550; letter-spacing: -.04em; }
+.live-intro { color: hsl(215 15% 74%); font-size: 14px; line-height: 1.65; }
+.live-status-row { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; min-height: 25px; flex-wrap: wrap; }
+#live-status { font-size: 13px; color: hsl(163 42% 78%); }
+#live-latency { margin-left: auto; color: hsl(215 15% 65%); font-size: 11px; font-variant-numeric: tabular-nums; }
+.live-mic-level { --level: 0; height: 22px; display: flex; align-items: center; gap: 3px; }
+.live-mic-level span { width: 3px; height: calc(4px + var(--level) * 18px); background: hsl(163 70% 66%); border-radius: 3px; transition: height 60ms; }
+.live-mic-level span:nth-child(2n) { height: calc(4px + var(--level) * 12px); }
+.live-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn-live-primary, .btn-live-secondary { font: inherit; font-size: 13px; font-weight: 600; border-radius: 12px; padding: 12px 17px; cursor: pointer; transition: background 160ms, transform 160ms; }
+.btn-live-primary { background: hsl(163 65% 70%); color: hsl(165 50% 10%); border: 1px solid transparent; }
+.btn-live-primary:hover { background: hsl(163 70% 79%); transform: translateY(-1px); }
+.btn-live-secondary { color: hsl(215 20% 85%); background: hsl(220 20% 17%); border: 1px solid hsl(220 18% 25%); }
+.btn-live-secondary:disabled { opacity: .35; cursor: default; }
+.live-panel[data-state='error'] #live-status { color: hsl(5 80% 75%); }
+.live-call-active .btn-live-primary { background: hsl(8 36% 24%); color: hsl(8 90% 87%); }
+.live-detail { margin: 12px 0; color: hsl(215 15% 66%); font-size: 12px; line-height: 1.6; }
+.live-options { margin-top: 15px; font-size: 12px; color: hsl(215 15% 72%); }
+.live-options summary { cursor: pointer; padding: 6px 0; }
+.live-options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; padding-top: 12px; }
+.live-options label { display: flex; flex-direction: column; gap: 7px; }
+.live-options select { min-width: 0; width: 100%; font: inherit; color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-subtle); padding: 9px; border-radius: 8px; }
+.live-privacy { margin-top: 15px; color: hsl(215 13% 58%); font-size: 10px; line-height: 1.5; max-width: 65ch; }
+.live-call-active #select-scenario,
+.live-call-active #btn-mic, .live-call-active .avatar-controls-bar,
+.live-call-active .msg-audio-actions { display: none; }
+.live-call-active .avatar-stage { border-color: hsl(163 35% 28%); }
+#pane-conversation { flex-direction: column; min-height: 0; overflow: hidden; }
+#pane-conversation .live-workspace-split { flex: 1 1 auto; min-height: 0; }
+#pane-conversation .live-convo-column { min-height: 0; }
+#pane-conversation .convo-header, #pane-conversation .chat-input-bar { flex: 0 0 auto; min-width: 0; }
+#pane-conversation .chat-history { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; margin-bottom: 0; }
+.live-transcript .msg-bubble, .live-transcript .msg-row { min-width: 0; overflow-wrap: anywhere; }
+.live-transcript .msg-bubble { white-space: pre-wrap; }
+.live-call-active .live-options { pointer-events: none; opacity: .5; }
+@media (max-width: 1024px) {
+  .navbar { flex-wrap: wrap; gap: 12px; }
+  .nav-tabs { order: 3; width: 100%; overflow-x: auto; }
+  .header-meta { gap: 8px; }
+  .learner-tag, #btn-toggle-studio { display: none; }
+  .app-container { display: flex; flex-direction: column; }
+  .avatar-stage { min-height: 220px; height: 32vh; flex-shrink: 0; }
+  .avatar-controls-bar { display: none; }
+  .workspace-panel { overflow: visible; }
+  #pane-conversation { overflow: visible; }
+  #pane-conversation .live-workspace-split { flex: 0 0 auto; min-height: 0; overflow: visible; }
+  #pane-conversation .live-convo-column { flex: 0 0 auto; min-height: 0; overflow: visible; }
+  #pane-conversation .chat-history { flex: 0 1 auto; min-height: 180px; max-height: min(52dvh, 480px); }
+  .live-panel { padding: 20px; }
+  .live-actions .btn-live-primary { flex: 1 0 100%; }
+  .live-actions .btn-live-secondary { flex: 1; }
+  .convo-header { flex-wrap: wrap; gap: 12px; }
+  .convo-header > div:last-child { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-panel * { transition: none !important; }
+}
+
+/* Keep chat's intrinsic height out of the shared avatar grid track. */
+.app-container { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.avatar-stage, .workspace-panel, .tab-content { min-height: 0; min-width: 0; }
+#avatar-canvas-container { min-height: 0; flex: 1 1 0; overflow: hidden; }
+#avatar-canvas-container canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#avatar-subtitles { flex: 0 0 auto; height: 72px; max-height: 72px; overflow-y: auto; }
+.avatar-controls-bar { flex-shrink: 0; }
+@media (min-width: 1025px) {
+  .avatar-stage { height: 100%; max-height: 100%; }
+}
+@media (max-width: 1024px) {
+  .avatar-stage { flex: 0 0 clamp(220px, 32vh, 400px); height: clamp(220px, 32vh, 400px); }
+  .workspace-panel { height: auto; }
+}
+@media (min-width: 1025px) {
+  body { height: 100dvh; overflow: hidden; }
+  .navbar { flex-shrink: 0; }
+  .app-container { height: auto; flex: 1 1 0; }
+}
+
+@media (max-width: 1320px) {
+  .navbar { flex-wrap: wrap; gap: 8px 14px; padding: 0.65rem 1rem; }
+  .nav-tabs { order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+  .header-meta { margin-left: auto; }
+}
+
+@media (max-width: 1024px) {
+  .live-panel { padding: 18px 20px; }
+  .live-status-row { margin: 12px 0 8px; }
+  .live-privacy { margin-top: 10px; }
+  .live-workspace-split { gap: 1rem; }
+  .live-scratchpad-column { min-height: 400px; }
+}
+
+@media (max-width: 560px) {
+  .navbar { padding: 0.6rem 0.75rem; }
+  .brand-title { font-size: 0.98rem; }
+  .nav-tabs { gap: 0.25rem; }
+  .nav-tab { padding: 0.45rem 0.65rem; white-space: nowrap; }
+  #pane-conversation { padding: 0.85rem; }
+  .live-actions .btn-live-secondary { min-width: 0; }
+  .live-device-bar label { max-width: 100%; }
+  .live-device-bar select { max-width: min(64vw, 250px) !important; }
+  .convo-header > div:last-child { width: 100%; }
+  .convo-header #select-scenario { max-width: 100%; }
+}
