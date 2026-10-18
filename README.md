@@ -62,7 +62,7 @@ Sprechly itself is free. You only pay the speech and AI providers for what you a
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/cost-comparison-dark.svg">
-  <img alt="Bar chart of monthly cost in US dollars. Sprechly: $0.20 for text features and mock exams only, $2.10 for 2 hours of live voice, $5.20 for 5 hours, $10.40 for 10 hours. Paid apps: Talkpal $9.99, Praktika $12.00, Speak $14.99, Langua $19.99, SmarterGerman SG Chatbot $23.00, Duolingo Max $29.99." src="docs/cost-comparison-light.svg" width="100%">
+  <img alt="Bar chart of monthly cost in US dollars. Sprechly: $0.16 for text features and 4 mock exams, $1.22 for 2 hours of live voice, $3.05 for 5 hours, $6.10 for 10 hours, $12.20 for 20 hours. Paid apps: Talkpal $9.99, Praktika $12.00, Speak $14.99, Langua $19.99, SmarterGerman SG Chatbot $23.00, Duolingo Max $29.99." src="docs/cost-comparison-light.svg" width="100%">
 </picture>
 
 <details>
@@ -70,10 +70,11 @@ Sprechly itself is free. You only pay the speech and AI providers for what you a
 
 | Option | Monthly cost (US$) | What you get |
 | --- | ---: | --- |
-| Sprechly: text features and mock exams only | ~0.20 | Typed chat, Tafel, Satzmaschine on free models; about 4 Modelltests at ~5 ¢ each |
-| Sprechly: 2 h live voice | ~2.10 | Pay per use |
-| Sprechly: 5 h live voice | ~5.20 | Pay per use |
-| Sprechly: 10 h live voice (≈ 20 min a day) | ~10.40 | Pay per use |
+| Sprechly: text features and 4 mock exams | ~0.16 | Typed chat, Tafel and Satzmaschine on free models; each Modelltest ~4 ¢ |
+| Sprechly: 2 h live voice | ~1.22 | Pay per use |
+| Sprechly: 5 h live voice | ~3.05 | Pay per use |
+| Sprechly: 10 h live voice (≈ 20 min a day) | ~6.10 | Pay per use |
+| Sprechly: 20 h live voice (≈ 40 min a day) | ~12.20 | Pay per use |
 | Talkpal | 9.99 | Subscription |
 | Praktika | 12.00 | Subscription |
 | Speak | 14.99 | Subscription |
@@ -83,13 +84,17 @@ Sprechly itself is free. You only pay the speech and AI providers for what you a
 
 </details>
 
-**How the Sprechly numbers are estimated:**
+**How the Sprechly numbers are calculated:**
 
-- A live voice call costs about **$1.04 per hour**: Deepgram Nova-3 speech recognition streams the whole call at $0.0077/min (≈ $0.46/h), and Mira's Aura-2 voice costs $0.030 per 1,000 characters (≈ $0.58/h if she speaks about 40 % of the time). Mira's replies use free OpenRouter models, so they add nothing or a fraction of a cent.
-- Typed practice, Tafel corrections and the Satzmaschine also run on free models. A full Modelltest costs about 2–5 ¢ on two inexpensive models.
-- Deepgram's current promotional rate for Nova-3 is lower, and new Deepgram accounts get free starter credit, so your first months can cost less.
+- They are **measured on real practice calls** (20 calls, 2.2 hours; automated test calls left out). In a real call Mira speaks about 18 % of the time, which is about 10,600 characters of speech per hour.
+- That makes a live voice hour cost about **$0.61**:
+  - Deepgram Nova-3 speech recognition listens for the whole call: $0.0048/min ≈ **$0.29/h** (Deepgram's current rate; at the regular $0.0077/min it is $0.46/h).
+  - Mira's Aura-2 voice costs $0.030 per 1,000 characters ≈ **$0.32/h**.
+  - Mira's replies: **$0**. They run on free OpenRouter models; no GPT (OpenAI) or Claude (Anthropic) models are used.
+- Typed practice, Tafel corrections and the Satzmaschine also run on free models, so they cost nothing. A full Modelltest costs about 2–5 ¢ (two inexpensive models, also not OpenAI or Anthropic).
+- New Deepgram accounts get free starter credit, so your first months can cost nothing at all.
 
-**Be fair to the subscriptions:** they charge a flat price however much you practise, while Sprechly grows with use. At about 10 hours of live voice a month, Sprechly costs roughly the same as the cheapest subscription. It is cheapest for learners who practise a few hours a month, or who mainly use the exam training, Satzmaschine and typed chat.
+**Be fair to the subscriptions:** they charge a flat price however much you practise, while Sprechly grows with use. At about 20 hours of live voice a month (40 minutes every day), Sprechly costs about as much as Praktika. Below that it is cheaper than every app in the chart.
 
 App prices are the monthly-plan list prices reported in 2026 reviews and vendor pages ([ISSEN](https://www.issen.com/blog/ai-german-speaking-practice-apps/), [Praktika](https://praktika.ai/blog/duolingo-alternative-german), [Lingoda](https://www.lingoda.com/blog/en/best-apps-to-learn-german/), [SmarterGerman](https://smartergerman.com/chatbot/)). They vary by country, plan and promotion, and some apps have free tiers (Duolingo has reportedly made video calls free for all users), so check the current price before you compare. Deepgram rates: [Deepgram pricing summary](https://flexprice.io/pricing-index/deepgram); confirm on Deepgram's own pricing page.
 

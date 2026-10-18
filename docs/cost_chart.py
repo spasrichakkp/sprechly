@@ -6,15 +6,19 @@ import sys
 from html import escape
 from pathlib import Path
 
-# Sprechly: about $1.04 per hour of live voice (Deepgram Nova-3 $0.46 + Aura-2 voice ~$0.58,
-# replies on free OpenRouter models). Paid apps: monthly plans as reported in 2026.
+# Sprechly, measured on real calls (test sessions excluded): about $0.61 per hour of live voice =
+# Deepgram Nova-3 speech recognition $0.0048/min ($0.29/h) + Aura-2 voice at ~10,600 characters/h
+# ($0.32/h); Mira's replies run on free OpenRouter models (no GPT or Anthropic models). Text features
+# are free; a mock exam costs ~4 cents. Paid apps: monthly plans as reported in 2026.
+PER_HOUR = 0.61
 ROWS = [
-    ("Sprechly · text features and mock exams only", 0.20, "s"),
-    ("Sprechly · 2 h live voice per month", 2.10, "s"),
-    ("Sprechly · 5 h live voice per month", 5.20, "s"),
+    ("Sprechly · text features + 4 mock exams", 0.16, "s"),
+    ("Sprechly · 2 h live voice per month", round(2 * PER_HOUR, 2), "s"),
+    ("Sprechly · 5 h live voice per month", round(5 * PER_HOUR, 2), "s"),
+    ("Sprechly · 10 h live voice (≈ 20 min a day)", round(10 * PER_HOUR, 2), "s"),
     ("Talkpal", 9.99, "p"),
-    ("Sprechly · 10 h live voice (≈ 20 min a day)", 10.40, "s"),
     ("Praktika", 12.00, "p"),
+    ("Sprechly · 20 h live voice (≈ 40 min a day)", round(20 * PER_HOUR, 2), "s"),
     ("Speak", 14.99, "p"),
     ("Langua", 19.99, "p"),
     ("SmarterGerman SG Chatbot", 23.00, "p"),
