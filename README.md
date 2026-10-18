@@ -69,7 +69,7 @@ You run it yourself (on your computer or your own server) and bring your own API
 ## Installation
 
 ```bash
-git clone https://github.com/<your-username>/sprechly.git
+git clone https://github.com/spasrichakkp/sprechly.git
 cd sprechly
 ```
 
