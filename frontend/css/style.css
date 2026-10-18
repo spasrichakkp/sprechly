@@ -2077,18 +2077,18 @@ body {
   .is-animating .lc-wrong-long { animation: none; }
 }
 
-/* Non-blocking "Mira corrected you" notification in the conversation. */
+/* Non-blocking "Mira corrected you" notification: one compact line. */
 .tafel-toast {
   position: fixed;
   right: 1.25rem;
   bottom: 1.25rem;
   z-index: 900;
-  max-width: min(380px, calc(100vw - 32px));
+  max-width: min(420px, calc(100vw - 32px));
   display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  padding: 0.8rem 0.9rem;
-  border-radius: var(--m-radius, 14px);
+  gap: 0.55rem;
+  align-items: center;
+  padding: 0.5rem 0.55rem 0.5rem 0.75rem;
+  border-radius: 999px;
   background: var(--m-panel-raised, #202634);
   color: var(--m-text, #edf0f7);
   border: 1px solid var(--m-line, #303848);
@@ -2097,25 +2097,79 @@ body {
   animation: lc-fade 0.25s ease-out both;
 }
 .tafel-toast[hidden] { display: none; }
-.tafel-toast-icon { font-size: 1.3rem; line-height: 1; }
-.tafel-toast-body { flex: 1; min-width: 0; }
-.tafel-toast-title { margin: 0; font-weight: 700; font-size: 0.92rem; }
-.tafel-toast-fix { margin: 0.2rem 0 0.55rem; font-size: 0.88rem; color: var(--m-muted, #a8b3c6); overflow-wrap: anywhere; }
-.tafel-toast-fix s { color: var(--m-red, #f0a2a6); }
-.tafel-toast-rules { margin: -0.3rem 0 0.55rem; font-size: 0.8rem; color: var(--m-brand, #a9adff); }
-.tafel-toast-actions { display: flex; gap: 0.5rem; }
-.tafel-toast-actions button {
+.tafel-toast-icon { font-size: 1rem; line-height: 1; }
+.tafel-toast-body { flex: 1; min-width: 0; margin: 0; font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tafel-toast-fix { color: var(--m-muted, #a8b3c6); }
+.tafel-toast-fix s { color: #dc2626; }
+.tafel-toast-open {
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   border-radius: 999px;
-  padding: 0.3rem 0.75rem;
+  padding: 0.25rem 0.7rem;
   cursor: pointer;
-  border: 1px solid var(--m-line, #303848);
-  background: transparent;
-  color: var(--m-text, #edf0f7);
+  border: 0;
+  background: var(--m-brand, #a9adff);
+  color: #11151d;
 }
-.tafel-toast-actions .tafel-toast-open { background: var(--m-brand, #a9adff); color: #11151d; border-color: transparent; }
+.tafel-toast-close {
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.15rem 0.35rem;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--m-muted, #a8b3c6);
+}
+
+/* The smallest marker under a sentence with a mistake; links to its Tafel card. */
+.tafel-mark {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 5px 4px 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #dc2626;
+  cursor: pointer;
+}
+.tafel-mark::before { content: ""; position: absolute; inset: -7px; } /* comfortable click target */
+.tafel-mark::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: -4px;
+  top: calc(100% + 7px); /* below the dot, so the sentence itself stays readable */
+  z-index: 20;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  background: var(--m-text, #edf0f7);
+  color: var(--m-panel, #171c27);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.tafel-mark:hover::after,
+.tafel-mark:focus-visible::after { opacity: 1; transform: none; }
+.tafel-mark:focus-visible { outline: 2px solid #dc2626; outline-offset: 3px; }
+.nav-tab.has-unseen-correction::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #dc2626;
+}
+.wb-learner-correction.is-focused { box-shadow: 0 0 0 3px #dc2626, 0 14px 36px rgb(0 0 0 / 18%); }
 .tafel-badge {
   display: inline-grid;
   place-items: center;

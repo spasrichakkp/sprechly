@@ -14,43 +14,45 @@ from fastapi import FastAPI, HTTPException
 from starlette.requests import Request
 from starlette.testclient import TestClient
 
+from app.api.live_access import call_learner_id, same_origin
+from app.api.routes import live_gemini, live_openrouter
 from app.core.config import settings
 from app.core.database import get_db
-from app.routers import mira_live
-from app.services.mira_gemini_live import (
+from app.core.secrets import encrypt_secret
+from app.services.live import call_setup, gemini_call, openrouter_call
+from app.services.live.gemini import (
     make_client_text_payload,
     make_realtime_audio_payload,
     make_setup_payload,
 )
-from app.services.mira_live_audio import pcm_message, stream_audio_reply
+from app.services.live.openrouter_audio import pcm_message, stream_audio_reply
 
 
 @pytest.mark.parametrize(
-    "host,origin,allowed",
+    "host,origin,required,allowed",
     [
-        ("localhost", "http://localhost", True),
-        ("localhost", "https://malicious.example", False),
-        ("malicious.example", None, False),
+        ("localhost", "http://localhost", True, True),
+        ("sprechly.example", "https://sprechly.example", True, True),
+        ("localhost", "https://malicious.example", True, False),
+        ("localhost", "https://malicious.example", False, False),
+        ("localhost", None, True, False),
+        ("localhost", None, False, True),
     ],
 )
-def test_live_origin_boundary(host, origin, allowed):
+def test_live_origin_boundary(host, origin, required, allowed):
     headers = [(b"host", host.encode())]
     if origin:
         headers.append((b"origin", origin.encode()))
     request = Request(
         {
             "type": "http",
-            "scheme": "http",
+            "scheme": "https" if "example" in host else "http",
             "path": "/",
             "headers": headers,
-            "client": ("127.0.0.1", 1),
+            "client": ("203.0.113.9", 1),
         }
     )
-    if allowed:
-        mira_live.require_local_request(request)
-    else:
-        with pytest.raises(HTTPException):
-            mira_live.require_local_request(request)
+    assert same_origin(request, required=required) is allowed
 
 
 def test_pcm_audio_preserves_sample_rate_and_samples():
@@ -102,9 +104,8 @@ async def test_provider_stream_errors_are_not_successful_replies():
 
 
 @pytest.mark.asyncio
-async def test_config_does_not_expose_keys_and_secondary_requires_api_key(client, monkeypatch):
+async def test_config_does_not_expose_keys_and_secondary_requires_api_key(client, monkeypatch, learner_openrouter_key):
     client.base_url = "http://localhost"
-    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "secret-router-key")
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
     response = await client.get("/api/mira/live/config")
     assert response.status_code == 200
@@ -123,7 +124,7 @@ async def test_direct_handshake_keeps_credentials_on_server(client, monkeypatch)
     provider_client.post.return_value = httpx.Response(201, content=b"v=0\r\nanswer")
     context = AsyncMock()
     context.__aenter__.return_value = provider_client
-    monkeypatch.setattr(mira_live.httpx, "AsyncClient", lambda **kwargs: context)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: context)
     response = await client.post(
         "/api/mira/live/call", json={"sdp": "v=0\r\nexample-offer", "pace": "patient"}
     )
@@ -137,15 +138,29 @@ async def test_direct_handshake_keeps_credentials_on_server(client, monkeypatch)
     assert config["audio"]["input"]["turn_detection"]["interrupt_response"] is True
 
 
+def _openrouter_socket_app(db: object) -> FastAPI:
+    async def database():
+        yield db
+
+    app = FastAPI()
+    app.include_router(live_openrouter.router)
+    app.dependency_overrides[get_db] = database
+    app.dependency_overrides[call_learner_id] = lambda: 1
+    return app
+
+
 def test_openrouter_websocket_streams_and_cancels_on_interrupt(monkeypatch):
-    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "server-secret")
-    monkeypatch.setattr(
-        mira_live, "get_or_create_sahil", AsyncMock(return_value=SimpleNamespace(id=1))
+    learner = SimpleNamespace(
+        id=1, display_name="Sahil", native_language="pa",
+        openrouter_key_encrypted=encrypt_secret("sk-or-v1-learners-own-key-1234"),
     )
+    monkeypatch.setattr(call_setup, "get_user", AsyncMock(return_value=learner))
     cancelled = []
     captured = []
+    keys = []
 
     async def stream(*args):
+        keys.append(args[1])
         captured.append(args[-1])
         try:
             yield {"type": "audio", "data": "AAAA"}
@@ -153,15 +168,9 @@ def test_openrouter_websocket_streams_and_cancels_on_interrupt(monkeypatch):
         finally:
             cancelled.append(True)
 
-    monkeypatch.setattr(mira_live, "stream_audio_reply", stream)
+    monkeypatch.setattr(openrouter_call, "stream_audio_reply", stream)
     db = SimpleNamespace(scalar=AsyncMock(return_value=None), rollback=AsyncMock())
-
-    async def database():
-        yield db
-
-    app = FastAPI()
-    app.include_router(mira_live.router)
-    app.dependency_overrides[get_db] = database
+    app = _openrouter_socket_app(db)
     with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
         with client.websocket_connect(
             "ws://localhost/api/mira/live/openrouter", headers={"origin": "http://localhost"}
@@ -178,6 +187,22 @@ def test_openrouter_websocket_streams_and_cancels_on_interrupt(monkeypatch):
             assert ws.receive_json()["type"] == "pong"
             assert cancelled
             assert captured[0][-1]["content"][0]["type"] == "input_audio"
+            assert keys == ["sk-or-v1-learners-own-key-1234"]  # the learner's key, never a server one
+
+
+def test_openrouter_websocket_without_a_learner_key_asks_for_one(monkeypatch):
+    learner = SimpleNamespace(id=1, display_name="Sahil", native_language="pa", openrouter_key_encrypted=None)
+    monkeypatch.setattr(call_setup, "get_user", AsyncMock(return_value=learner))
+    db = SimpleNamespace(scalar=AsyncMock(return_value=None), rollback=AsyncMock())
+    with TestClient(_openrouter_socket_app(db), base_url="http://localhost") as client:
+        with client.websocket_connect(
+            "ws://localhost/api/mira/live/openrouter", headers={"origin": "http://localhost"}
+        ) as ws:
+            ws.send_json({"sample_rate": 24000})
+            event = ws.receive_json()
+            assert event["type"] == "error"
+            assert event["code"] == "openrouter_key_missing"
+            assert "Einstellungen" in event["message"]
 
 
 def test_gemini_payload_helpers():
@@ -198,7 +223,6 @@ def test_gemini_payload_helpers():
 async def test_config_reflects_gemini_readiness(client, monkeypatch):
     client.base_url = "http://localhost"
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-gemini-key")
-    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "")
     response = await client.get("/api/mira/live/config")
     assert response.status_code == 200
@@ -213,7 +237,9 @@ async def test_config_reflects_gemini_readiness(client, monkeypatch):
 def test_gemini_websocket_proxy(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", "server-gemini-secret")
     monkeypatch.setattr(
-        mira_live, "get_or_create_sahil", AsyncMock(return_value=SimpleNamespace(id=1))
+        call_setup,
+        "get_user",
+        AsyncMock(return_value=SimpleNamespace(id=1, display_name="Sahil", native_language="pa", openrouter_key_encrypted=None)),
     )
 
     class MockGeminiWs:
@@ -243,15 +269,16 @@ def test_gemini_websocket_proxy(monkeypatch):
                 await asyncio.sleep(60)
             return gen()
 
-    monkeypatch.setattr(mira_live.websockets, "connect", lambda *args, **kwargs: MockGeminiWs())
+    monkeypatch.setattr(gemini_call.websockets, "connect", lambda *args, **kwargs: MockGeminiWs())
     db = SimpleNamespace(scalar=AsyncMock(return_value=None), rollback=AsyncMock())
 
     async def database():
         yield db
 
     app = FastAPI()
-    app.include_router(mira_live.router)
+    app.include_router(live_gemini.router)
     app.dependency_overrides[get_db] = database
+    app.dependency_overrides[call_learner_id] = lambda: 1
 
     with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
         with client.websocket_connect(
@@ -269,5 +296,18 @@ def test_gemini_websocket_proxy(monkeypatch):
             assert "transcript" in received_types
             assert "audio" in received_types
             assert "response_done" in received_types
+
+
+@pytest.mark.asyncio
+async def test_prepare_audio_model_call_does_not_expire_learner(db_session):
+    from app.repositories.learners import get_or_create_learner
+    from app.schemas.live import LiveStart
+
+    user = await get_or_create_learner(db_session)
+    user_id = user.id
+    start = LiveStart(scenario="cafe")
+    setup = await call_setup.prepare_audio_model_call(db_session, user_id, start)
+    assert setup.user_id == user_id
+    assert len(setup.instructions) > 0
 
 

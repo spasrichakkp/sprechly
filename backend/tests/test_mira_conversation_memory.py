@@ -4,8 +4,8 @@ import pytest
 
 @pytest.mark.asyncio
 async def test_mira_threads_restore_turns_and_feed_prior_context(client, monkeypatch):
-    from app.routers import mira as mira_router
-    from app.services.mira_service import MiraTurnResponse
+    from app.services.tutor.service import mira_service
+    from app.schemas.tutor import MiraTurnResponse
 
     calls = []
 
@@ -16,7 +16,7 @@ async def test_mira_threads_restore_turns_and_feed_prior_context(client, monkeyp
             english_translation="That sounds good. What would you like to practise next?",
         )
 
-    monkeypatch.setattr(mira_router.mira_service, "generate_turn", fake_generate_turn)
+    monkeypatch.setattr(mira_service, "generate_turn", fake_generate_turn)
 
     first = await client.post(
         "/api/mira/turn",
@@ -96,32 +96,43 @@ def test_pipecat_voice_call_creates_a_durable_thread_with_both_roles(tmp_path, m
     from starlette.testclient import TestClient
 
     from app.core.database import Base
+    from app.core.secrets import encrypt_secret
     from app.models.chat_history import ChatHistory
     from app.models.conversation import Conversation
-    from app.routers import mira_live
-    from app.services import mira_context
+    from app.api.live_access import call_learner_id
+    from app.api.routes import live_pipecat
+    from app.repositories.learners import get_or_create_learner
+    from app.services import conversations
 
     # NullPool: the test client and asyncio.run use different event loops.
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'mira.db'}", poolclass=NullPool)
 
-    async def create_schema() -> None:
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def create_schema() -> int:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+        async with sessions() as db:
+            learner = await get_or_create_learner(db)
+            learner.openrouter_key_encrypted = encrypt_secret("sk-or-v1-learner-test-key")
+            await db.commit()
+            return learner.id
 
-    asyncio.run(create_schema())
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
-    monkeypatch.setattr(mira_live, "AsyncSessionLocal", sessions)
-    monkeypatch.setattr(mira_context, "AsyncSessionLocal", sessions)
+    learner_id = asyncio.run(create_schema())
+    monkeypatch.setattr(live_pipecat, "AsyncSessionLocal", sessions)
+    monkeypatch.setattr(conversations, "AsyncSessionLocal", sessions)
 
     async def fake_pipeline(**kwargs) -> None:
+        assert kwargs["openrouter_key"] == "sk-or-v1-learner-test-key"
         await kwargs["on_transcript"]("user", "Ich war heute im Park.")
         await kwargs["on_transcript"]("assistant", "Schön! Was hast du dort gemacht?")
         await kwargs["websocket"].send_json({"type": "test_pipeline_done"})
 
-    monkeypatch.setattr(mira_live, "run_pipecat_session", fake_pipeline)
+    monkeypatch.setattr(live_pipecat, "run_pipecat_session", fake_pipeline)
 
     app = FastAPI()
-    app.include_router(mira_live.router)
+    app.include_router(live_pipecat.router)
+    app.dependency_overrides[call_learner_id] = lambda: learner_id
     with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000)) as client:
         with client.websocket_connect(
             "ws://localhost/api/mira/live/pipecat", headers={"origin": "http://localhost"}
@@ -154,9 +165,9 @@ def test_pipecat_voice_call_creates_a_durable_thread_with_both_roles(tmp_path, m
 async def test_history_hides_empty_calls_and_titles_placeholder_threads(client, db_session):
     from app.models.chat_history import ChatHistory
     from app.models.conversation import Conversation
-    from app.routers.mira import get_or_create_sahil
+    from app.repositories.learners import get_or_create_learner
 
-    user = await get_or_create_sahil(db_session)
+    user = await get_or_create_learner(db_session)
     empty = Conversation(user_id=user.id, title="Gespräch mit Mira", source="mira_voice", target_language="de")
     livekit = Conversation(
         user_id=user.id, title="Gespräch mit Mira (LiveKit)", source="mira_voice", target_language="de"

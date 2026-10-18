@@ -11,6 +11,25 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+class ExamLevel(StrEnum):
+    """Which exam the learner trains for; the whole app follows it (header switch)."""
+
+    B1 = "B1"
+    B2 = "B2"
+
+
+def _exam_level_column() -> SqlEnum:
+    # VARCHAR without a CHECK constraint, so the SQLite startup step can ALTER TABLE ADD it.
+    return SqlEnum(
+        ExamLevel,
+        values_callable=lambda enum_cls: [item.value for item in enum_cls],
+        native_enum=False,
+        create_constraint=False,
+        length=2,
+        name="mira_exam_level",
+    )
+
+
 class MiraLearningEvidenceKind(StrEnum):
     """Evidence events for the B1 correction notebook."""
 
@@ -42,6 +61,8 @@ class MiraTeacherConfig(Base):
     active_scenario_id: Mapped[str] = mapped_column(
         String(100), nullable=False, default="flat_hunting"
     )
+    # Training goal chosen with the header switch; NULL (older rows) means B1.
+    exam_level: Mapped[ExamLevel | None] = mapped_column(_exam_level_column(), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
@@ -214,6 +235,8 @@ class MiraExamSession(Base):
         default=MiraExamSessionStatus.RUNNING,
     )
     report_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Level the round was practised at; NULL (rounds from before B2) means B1.
+    level: Mapped[ExamLevel | None] = mapped_column(_exam_level_column(), nullable=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     turns_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
@@ -233,6 +256,8 @@ class MiraExamAttempt(Base):
     teil: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     topic_title: Mapped[str] = mapped_column(String(255), nullable=False)
     exam_mode: Mapped[str] = mapped_column(String(20), nullable=False, default="partner")
+    # Level the report was made for; NULL (reports from before B2) means B1.
+    level: Mapped[ExamLevel | None] = mapped_column(_exam_level_column(), nullable=True)
     total_score: Mapped[int] = mapped_column(Integer, nullable=False)
     max_score: Mapped[int] = mapped_column(Integer, nullable=False, default=75)
     percentage: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -245,6 +270,8 @@ class MiraExamAttempt(Base):
     recommended_redemittel_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     spoken_summary_de: Mapped[str] = mapped_column(Text, nullable=False, default="")
     transcript_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    # Grammar/vocabulary/discourse skills of the level, judged per round (LevelSkillCheck).
+    level_skills_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )

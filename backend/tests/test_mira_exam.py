@@ -1,48 +1,71 @@
-"""Tests for B1 Telc & Eurasia Institute Exam Simulation and Evaluation."""
+"""Tests for the B1/B2 telc-oriented exam simulation and evaluation."""
 
 import pytest
-from httpx import ASGITransport, AsyncClient
 
-from app.main import app
 from app.models.mira import MiraLearningEvidenceKind, MiraMistake, MiraMistakeEvidence
-from app.routers.mira_exam import (
-    ExamEvaluationRequest,
-    ExamLearningTarget,
-    MasteryTargetCheck,
-    _deterministic_evaluation,
-    _mastery_progress,
-    _task_expectations,
-    _validated_mastery_checks,
-)
-from app.routers.mira_live import b1_exam_session_config
+from app.schemas.exam import CorrectionWorkedExample, ExamEvaluationRequest, ExamLearningTarget, MasteryTargetCheck
+from app.services.exam.fallback import deterministic_evaluation
+from app.services.exam.mastery import mastery_progress
+from app.services.exam.topics import task_points
+from app.services.exam.evidence import validated_mastery_checks
+from app.services.live.prompts import b1_exam_session_config
 
 
 @pytest.mark.asyncio
-async def test_get_exam_topics():
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        res = await client.get("/api/mira/exam/topics")
-        assert res.status_code == 200
-        data = res.json()
-        assert "1" in data or 1 in data
-        assert "2" in data or 2 in data
-        assert "3" in data or 3 in data
+async def test_get_exam_topics(client):
+    """Default: the learner's stored level, which is B1 until switched."""
+    res = await client.get("/api/mira/exam/topics")
+    assert res.status_code == 200
+    data = res.json()
+    assert "1" in data or 1 in data
+    assert "2" in data or 2 in data
+    assert "3" in data or 3 in data
 
-        # Teil 1 duration & redemittel
-        t1 = data.get("1") or data.get(1)
-        assert t1["duration_seconds"] == 120
-        assert "redemittel_categories" in t1
-        assert len(t1["redemittel_categories"]) >= 4
-        # Teil 2 duration & redemittel
-        t2 = data.get("2") or data.get(2)
-        assert t2["duration_seconds"] == 300
-        assert "redemittel_categories" in t2
-        assert len(t2["redemittel_categories"]) >= 4
-        # Teil 3 duration & redemittel
-        t3 = data.get("3") or data.get(3)
-        assert t3["duration_seconds"] == 360
-        assert "redemittel_categories" in t3
-        assert len(t3["redemittel_categories"]) >= 4
+    # Teil 1 duration & redemittel
+    t1 = data.get("1") or data.get(1)
+    assert t1["duration_seconds"] == 120
+    assert "redemittel_categories" in t1
+    assert len(t1["redemittel_categories"]) >= 4
+    # Teil 2 duration & redemittel
+    t2 = data.get("2") or data.get(2)
+    assert t2["duration_seconds"] == 300
+    assert "redemittel_categories" in t2
+    assert len(t2["redemittel_categories"]) >= 4
+    # Teil 3 duration & redemittel
+    t3 = data.get("3") or data.get(3)
+    assert t3["duration_seconds"] == 360
+    assert "redemittel_categories" in t3
+    assert len(t3["redemittel_categories"]) >= 4
+
+
+@pytest.mark.asyncio
+async def test_b2_topics_follow_the_switched_level(client):
+    """B2 in the Eurasia telc B2 format (telc_B2.pdf): Thema, Smalltalk, Gemeinsam planen."""
+    assert (await client.post("/api/mira/character", json={"exam_level": "B2"})).json()["exam_level"] == "B2"
+    data = (await client.get("/api/mira/exam/topics")).json()
+    assert [data[teil]["short_title"] for teil in ("1", "2", "3")] == [
+        "Teil 1: Über ein Thema sprechen", "Teil 2: Smalltalk unter Kommilitonen", "Teil 3: Gemeinsam etwas planen",
+    ]
+    assert [data[teil]["duration_seconds"] for teil in ("1", "2", "3")] == [480, 180, 300]
+    # Teil 1: exactly the eight topics of the PDF, with their cue points.
+    topics = data["1"]["topics"]
+    assert len(topics) == 8
+    assert topics[0]["title"] == "Beschreiben Sie, wie Sie sich ein gutes Studium vorstellen."
+    assert topics[0]["subpoints"] == ["Lehr- und Lernmethoden", "Stipendien", "Inhalte", "Freizeit"]
+    assert "1C" in data["1"]["format"] and "Aspekt" in data["1"]["format"]
+    # Teil 2: each learner input has a different input card for Mira; the PDF examples come first.
+    inputs = data["2"]["topics"]
+    assert inputs[0]["title"] == "Ich liebe meinen Coffee to Go. Kaufst du auch gern Kaffee unterwegs?"
+    assert all(item["partner_input"] and item["partner_input"] != item["title"] for item in inputs)
+    # Teil 3: the PDF task with situation and cue points ending in "…".
+    task = data["3"]["tasks"][0]
+    assert "internationale Konferenz zum Thema „Nachhaltigkeit“" in task["situation"]
+    assert task["subpoints"] == ["Wo genau durchführen?", "Wen einladen?", "Programm?", "…"]
+    assert all(item["subpoints"][-1] == "…" for item in data["3"]["tasks"])
+    for teil in ("1", "2", "3"):
+        assert len(data[teil]["redemittel_categories"]) >= 4
+    # Asking for a level explicitly works whatever is stored.
+    assert (await client.get("/api/mira/exam/topics?level=B1")).json()["1"]["duration_seconds"] == 120
 
 
 @pytest.mark.asyncio
@@ -166,7 +189,7 @@ def test_b1_teacher_recycles_one_unresolved_target_without_interrupting():
     assert "untimed correction drill" in guided
     assert "say ‘Stopp’" in guided
     assert "hint ladder" in guided
-    assert "If Sahil says ‘Stop’ or ‘Stopp’, stop the drill" in guided
+    assert "If the learner says ‘Stop’ or ‘Stopp’, stop the drill" in guided
 
 
 def test_mastery_progress_requires_independent_transfer_and_later_recall():
@@ -194,7 +217,7 @@ def test_mastery_progress_requires_independent_transfer_and_later_recall():
             teil=1, topic_title="Korrekturtraining", evidence_quote="", created_at=start + timedelta(minutes=1),
         ),
     ]
-    progress = _mastery_progress(target, events)
+    progress = mastery_progress(target, events)
     assert progress["mastery_stage"] == "learning"
     assert progress["correct_uses"] == 0
     assert progress["coached_sessions"] == 1
@@ -208,7 +231,7 @@ def test_mastery_progress_requires_independent_transfer_and_later_recall():
                 created_at=start + timedelta(days=index),
             )
         )
-    progress = _mastery_progress(target, events)
+    progress = mastery_progress(target, events)
     assert progress["mastery_stage"] == "stable"
     assert progress["transfer_topics"] == ["Herkunft", "Arbeit"]
 
@@ -219,7 +242,7 @@ def test_mastery_progress_requires_independent_transfer_and_later_recall():
             created_at=start + timedelta(days=5),
         )
     )
-    assert _mastery_progress(target, events)["mastery_stage"] == "mastered"
+    assert mastery_progress(target, events)["mastery_stage"] == "mastered"
 
     events.append(
         MiraMistakeEvidence(
@@ -228,7 +251,7 @@ def test_mastery_progress_requires_independent_transfer_and_later_recall():
             created_at=start + timedelta(days=6),
         )
     )
-    progress = _mastery_progress(target, events)
+    progress = mastery_progress(target, events)
     assert progress["mastery_stage"] == "unstable"
     assert progress["consecutive_correct"] == 0
     for index in (7, 8):
@@ -240,7 +263,7 @@ def test_mastery_progress_requires_independent_transfer_and_later_recall():
                 created_at=start + timedelta(days=index),
             )
         )
-    progress = _mastery_progress(target, events)
+    progress = mastery_progress(target, events)
     assert progress["mastery_stage"] == "unstable"
     assert progress["transfer_topics"] == ["Herkunft"]
     events.append(
@@ -250,7 +273,7 @@ def test_mastery_progress_requires_independent_transfer_and_later_recall():
             created_at=start + timedelta(days=9),
         )
     )
-    assert _mastery_progress(target, events)["mastery_stage"] == "mastered"
+    assert mastery_progress(target, events)["mastery_stage"] == "mastered"
 
 
 def test_mastery_check_requires_an_exact_unedited_uncoached_user_quote():
@@ -266,28 +289,26 @@ def test_mastery_check_requires_an_exact_unedited_uncoached_user_quote():
         {"role": "teacher", "content": "Wo wohnst du?", "turn_index": 1},
         {"role": "user", "content": "Heute wohne ich seit zwei Monaten hier.", "turn_index": 2},
     ]
-    assert _validated_mastery_checks([check], [target], turns) == [check]
-    assert _validated_mastery_checks([check], [target], [
+    assert validated_mastery_checks([check], [target], turns) == [check]
+    assert validated_mastery_checks([check], [target], [
         turns[0], {**turns[1], "edited": True}
     ]) == []
-    assert _validated_mastery_checks([check], [target], [
+    assert validated_mastery_checks([check], [target], [
         turns[0], {**turns[1], "coached": True}
     ]) == []
-    assert _validated_mastery_checks([check.model_copy(update={"evidence_quote": "fabricated"})], [target], turns) == []
+    assert validated_mastery_checks([check.model_copy(update={"evidence_quote": "fabricated"})], [target], turns) == []
 
 
 def test_next_session_plan_uses_observed_correction_and_selected_teil():
-    from app.routers.mira_exam import (
-        CorrectionWorkedExample,
-        _build_next_session_plan,
-    )
+    from app.schemas.exam import CorrectionWorkedExample
+    from app.services.exam.practice_plan import build_next_session_plan
 
     request = ExamEvaluationRequest(
         teil=3,
         topic_title="Gemeinsam eine Feier planen",
         transcript=[{"role": "user", "content": "Wir können am Samstag treffen."}],
     )
-    evaluation = _deterministic_evaluation(request)
+    evaluation = deterministic_evaluation(request)
     evaluation.corrections = [
         CorrectionWorkedExample(
             original_text="Wir können am Samstag treffen.",
@@ -297,18 +318,18 @@ def test_next_session_plan_uses_observed_correction_and_selected_teil():
         )
     ]
 
-    plan = _build_next_session_plan(request, evaluation)
+    plan = build_next_session_plan(request, evaluation)
     assert len(plan) == 3
     assert any("Ich schlage vor, dass wir uns am Samstag treffen." in step for step in plan)
     assert any("Teil 3 sechs Minuten" in step for step in plan)
 
 
 def test_exam_feedback_uses_selected_task_points_and_does_not_invent_audio_evidence():
-    part_two = _task_expectations(2, "Wohnen in der Großstadt oder auf dem Land?")
+    part_two = task_points(2, "Wohnen in der Großstadt oder auf dem Land?")
     assert any("Vor- und Nachteile" in point for point in part_two)
-    assert _task_expectations(3, "unknown") == []
+    assert task_points(3, "unknown") == []
 
-    evaluation = _deterministic_evaluation(
+    evaluation = deterministic_evaluation(
         ExamEvaluationRequest(
             teil=1,
             topic_title="Teil 1: Kontaktaufnahme",
@@ -335,9 +356,9 @@ def test_exam_feedback_uses_selected_task_points_and_does_not_invent_audio_evide
 
 
 def test_delivery_observations_only_use_clear_unedited_transcript_evidence():
-    from app.routers.mira_exam import _observe_delivery
+    from app.services.exam.transcript import observe_delivery
 
-    observations = _observe_delivery([
+    observations = observe_delivery([
         {"role": "user", "content": "Ähm, I think das ist gut."},
         {"role": "user", "content": "umm", "edited": True},
         {"role": "user", "content": "I think, this is a coached example.", "coached": True},
@@ -351,9 +372,8 @@ def test_delivery_observations_only_use_clear_unedited_transcript_evidence():
 
 @pytest.mark.asyncio
 async def test_exam_learning_targets_persist_until_marked_secure(client, monkeypatch):
-    from app.routers import mira_exam
+    from app.core.config import settings
 
-    monkeypatch.setattr(mira_exam.settings, "OPENROUTER_API_KEY", "")
     response = await client.post(
         "/api/mira/exam/evaluate",
         json={
@@ -398,9 +418,8 @@ async def test_exam_learning_targets_persist_until_marked_secure(client, monkeyp
 
 @pytest.mark.asyncio
 async def test_coached_repetitions_are_never_stored_as_exam_attempts(client, monkeypatch):
-    from app.routers import mira_exam
+    from app.core.config import settings
 
-    monkeypatch.setattr(mira_exam.settings, "OPENROUTER_API_KEY", "")
     response = await client.post(
         "/api/mira/exam/evaluate",
         json={
@@ -416,9 +435,8 @@ async def test_coached_repetitions_are_never_stored_as_exam_attempts(client, mon
 
 @pytest.mark.asyncio
 async def test_returned_error_reopens_and_downgrades_the_same_learning_target(client, monkeypatch):
-    from app.routers import mira_exam
+    from app.core.config import settings
 
-    monkeypatch.setattr(mira_exam.settings, "OPENROUTER_API_KEY", "")
     payload = {
         "teil": 1,
         "topic_title": "Kontaktaufnahme",
@@ -438,16 +456,16 @@ async def test_returned_error_reopens_and_downgrades_the_same_learning_target(cl
 
 
 @pytest.mark.asyncio
-async def test_evaluator_uses_configured_model_and_retries_changed_learner_text(client, monkeypatch):
+async def test_evaluator_uses_configured_model_and_retries_changed_learner_text(client, monkeypatch, learner_openrouter_key):
     import json
 
     import httpx
 
-    from app.routers import mira_exam
+    from app.core.config import settings
 
     request = {"teil": 3, "topic_title": "Abschiedsfeier planen", "transcript": [
         {"role": "user", "turn_index": 1, "content": "Was ist unsere Zeitplan?"}]}
-    draft = _deterministic_evaluation(ExamEvaluationRequest(**request)).model_dump()
+    draft = deterministic_evaluation(ExamEvaluationRequest(**request)).model_dump()
     draft["line_by_line"][0].update(verdict="needs_correction", assessed=True,
         spoken_text="Was ist unsere Zeitplan?", improved_example="Wie sieht unser Zeitplan aus?")
     for criterion in draft["criteria_scores"]:
@@ -465,13 +483,16 @@ async def test_evaluator_uses_configured_model_and_retries_changed_learner_text(
                 "choices": [{"message": {"content": json.dumps(data)}}]})
         return await original_post(self, url, **kwargs)
 
-    monkeypatch.setattr(mira_exam.settings, "OPENROUTER_API_KEY", "test-key")
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
     response = await client.post('/api/mira/exam/evaluate', json=request)
     data = response.json()
     assert response.status_code == 200
     assert len(calls) == 2
-    assert calls[0]["model"] == mira_exam.settings.MIRA_EXAM_MODEL
+    from app.services.llm.openrouter import model_chain
+
+    assert calls[0]["model"] == model_chain(settings.MIRA_EXAM_MODEL)[0]
+    assert calls[0]["model"].endswith(":free")  # free models first
+    assert calls[1]["model"] == settings.MIRA_FALLBACK_MODEL  # the retry: cheap fallback alone
     assert data["assessment_source"] == "ai"
     assert data["total_score"] == 40  # Recomputed from validated criteria.
     assert data["line_by_line"][0]["spoken_text"] == request["transcript"][0]["content"]
@@ -482,7 +503,7 @@ async def test_evaluator_uses_configured_model_and_retries_changed_learner_text(
 
 
 def test_offline_feedback_does_not_certify_garbled_sentences_or_score_pronunciation():
-    report = _deterministic_evaluation(ExamEvaluationRequest(teil=3, transcript=[
+    report = deterministic_evaluation(ExamEvaluationRequest(teil=3, transcript=[
         {"role": "user", "content": "Ja im Büro aber da was ist unsere seit"}]))
     assert report.assessment_source == "limited"
     assert report.total_score == 0
@@ -495,9 +516,73 @@ def test_offline_feedback_does_not_certify_garbled_sentences_or_score_pronunciat
 def test_legacy_grades_without_assessment_provenance_are_not_used_as_progress():
     from types import SimpleNamespace
 
-    from app.routers.mira_exam import _limited_attempt
+    from app.services.exam.history import limited_attempt
 
     legacy = SimpleNamespace(grade_label="Bestanden", criteria_scores_json='[{"criterion":"Grammatik","score":12}]')
-    assert _limited_attempt(legacy)
+    assert limited_attempt(legacy)
     validated = SimpleNamespace(grade_label="Gute Grundlage", criteria_scores_json='[{"criterion":"Grammatik","score":12,"assessed":true}]')
-    assert not _limited_attempt(validated)
+    assert not limited_attempt(validated)
+
+
+@pytest.mark.asyncio
+async def test_evaluator_accepts_server_owned_fields_returned_as_null(client, monkeypatch, learner_openrouter_key):
+    """openrouter/auto models echoed "created_at": null; that must not discard the evaluation."""
+    import json
+
+    import httpx
+
+    from app.core.config import settings
+
+    request = {"teil": 3, "topic_title": "Abschiedsfeier planen", "transcript": [
+        {"role": "user", "turn_index": 1, "content": "Was ist unsere Zeitplan?"}]}
+    draft = deterministic_evaluation(ExamEvaluationRequest(**request)).model_dump()
+    for criterion in draft["criteria_scores"]:
+        criterion.update(score=8, assessed=True)
+    draft.update(created_at=None, attempt_id=None, comparison_with_previous=None)
+    original_post = httpx.AsyncClient.post
+    calls = []
+
+    async def fake_post(self, url, **kwargs):
+        if str(url).endswith('/chat/completions'):
+            calls.append(kwargs["json"])
+            return httpx.Response(200, request=httpx.Request('POST', url), json={
+                "choices": [{"message": {"content": json.dumps(draft)}}]})
+        return await original_post(self, url, **kwargs)
+
+    monkeypatch.setattr(settings, "MIRA_EXAM_MODEL", "openrouter/auto")
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    response = await client.post('/api/mira/exam/evaluate', json=request)
+    data = response.json()
+    assert response.status_code == 200
+    assert [call["model"] for call in calls] == ["openrouter/auto"]  # no fallback needed
+    assert calls[0]["reasoning"] == {"enabled": False}
+    assert data["assessment_source"] == "ai"
+    assert data["created_at"]
+
+
+def test_a_missing_example_for_a_correct_line_does_not_discard_the_ai_report():
+    """Seen live on 2026-10-08: both models left out improved_example for sound lines and
+    the whole report fell back to 'limited' with 0 points."""
+    from app.services.exam.evidence import validate_evaluation_evidence
+
+    req = ExamEvaluationRequest(teil=2, transcript=[
+        {"role": "user", "turn_index": 1, "content": "Ich finde das Leben auf dem Land ruhiger."},
+        {"role": "user", "turn_index": 2, "content": "Ich wohne lieber in der Stadt, weil es gibt mehr Arbeit."},
+        {"role": "user", "turn_index": 3, "content": "Das ist meine Meinung zu dem Thema."},
+    ])
+    report = deterministic_evaluation(req)
+    first, second, third = report.line_by_line
+    first.verdict, first.improved_example = "correct", None
+    second.verdict, second.improved_example = "needs_correction", None
+    third.verdict, third.improved_example = "needs_correction", None
+    report.corrections = [CorrectionWorkedExample(
+        original_text="weil es gibt mehr Arbeit", corrected_example="weil es dort mehr Arbeit gibt",
+        explanation="weil: Verb ans Ende.", error_category="Wortstellung")]
+    with pytest.raises(ValueError, match="Missing worked sentence"):
+        validate_evaluation_evidence(req, report)  # an error without any worked fix is still refused
+
+    third.verdict = "acceptable_variation"
+    validate_evaluation_evidence(req, report)
+    assert first.improved_example == "Ich finde das Leben auf dem Land ruhiger."
+    assert second.improved_example == "weil es dort mehr Arbeit gibt"
+    assert third.improved_example == "Das ist meine Meinung zu dem Thema."

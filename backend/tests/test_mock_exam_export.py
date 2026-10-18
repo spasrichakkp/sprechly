@@ -1,0 +1,91 @@
+"""Modelltest downloads: the paper as PDF (solutions only once revealed) and the Hören texts as MP3s."""
+
+import io
+import zipfile
+
+import pytest
+from reportlab import rl_config
+
+from app.models.mock_exam import MockSection
+from app.services.mock_exam import audio, export
+from app.services.mock_exam.pdf_layout import plain, safe
+from app.services.mock_exam.pdf_teile import clip_file_name, points
+from tests.test_mock_exam import fake_model  # noqa: F401 (fixture)
+
+BASE = "/api/mira/mock-exam/papers"
+
+
+@pytest.fixture
+def readable_pdf(monkeypatch):
+    """Uncompressed page streams, so a test can look for words in the PDF."""
+    monkeypatch.setattr(rl_config, "pageCompression", 0)
+
+
+def test_text_is_reduced_to_what_the_standard_fonts_can_draw():
+    assert plain("Grüße „so“ – 5 € → weiter ✓") == "Grüße „so“ – 5 € -> weiter +"
+    assert plain("Café 😀 x") == "Café ? x"
+    assert safe("a < b & c") == "a &lt; b &amp; c"
+    assert points(12.5) == "12,5" and points(25.0) == "25"
+    assert clip_file_name(MockSection.HOEREN_1, 2, 5) == "Hoeren-Teil-1-Text-3"
+    assert clip_file_name(MockSection.HOEREN_2, 0, 1) == "Hoeren-Teil-2-Gespraech"
+
+
+@pytest.mark.asyncio
+async def test_pdf_has_the_teil_and_answer_sheet_and_solutions_only_after_scoring(
+    client, fake_model, learner_openrouter_key, readable_pdf  # noqa: F811
+):
+    await client.post(f"{BASE}", json={"id": "p-pdf", "mode": "practice", "sections": ["lesen_1"]})
+    await client.post(f"{BASE}/p-pdf/sections/lesen_1/prepare")
+
+    before = await client.get(f"{BASE}/p-pdf/export/pdf")
+    assert before.status_code == 200 and before.headers["content-type"] == "application/pdf"
+    disposition = before.headers["content-disposition"]
+    assert disposition.startswith('attachment; filename="Sprechly-Uebung-B1-') and disposition.endswith('.pdf"')
+    assert before.content.startswith(b"%PDF")
+    assert b"Antwortbogen" in before.content and b"Globalverstehen" in before.content
+    assert b"Hauptidee" not in before.content and b"Auswertung" not in before.content  # no key before scoring
+
+    await client.post(f"{BASE}/p-pdf/submit", json={"sections": ["lesen_1"]})
+    after = (await client.get(f"{BASE}/p-pdf/export/pdf")).content
+    assert b"Auswertung" in after and b"Hauptidee" in after
+
+    assert (await client.get(f"{BASE}/p-unknown/export/pdf")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_full_paper_audio_waits_for_the_hand_in(client, fake_model, learner_openrouter_key):  # noqa: F811
+    await client.post(f"{BASE}", json={"id": "p-full-audio", "mode": "full"})
+    await client.post(f"{BASE}/p-full-audio/sections/hoeren_1/prepare")
+    res = await client.get(f"{BASE}/p-full-audio/export/audio")
+    assert res.status_code == 409 and res.json()["detail"] == export.AUDIO_AFTER_EXAM
+
+
+@pytest.mark.asyncio
+async def test_practice_audio_downloads_as_mp3_zip_with_a_guide(
+    client, monkeypatch, fake_model, learner_openrouter_key  # noqa: F811
+):
+    rendered: list[str] = []
+
+    async def render(cache_key, clip):
+        rendered.append(cache_key)
+        return audio._wav([bytes(audio.SAMPLE_RATE)])  # half a second of silence
+
+    monkeypatch.setattr(export, "render_clip", render)
+    await client.post(f"{BASE}", json={"id": "p-audio", "mode": "practice", "sections": ["hoeren_2"]})
+    await client.post(f"{BASE}/p-audio/sections/hoeren_2/prepare")
+
+    res = await client.get(f"{BASE}/p-audio/export/audio")
+    assert res.status_code == 200 and res.headers["content-type"] == "application/zip"
+    assert res.headers["content-disposition"].startswith('attachment; filename="Sprechly-Hoertexte-Uebung-B1-')
+    archive = zipfile.ZipFile(io.BytesIO(res.content))
+    names = [name.split("/", 1)[1] for name in archive.namelist()]
+    assert names in (["Hoeren-Teil-2-Gespraech.mp3", "LIESMICH.txt"], ["Hoeren-Teil-2-Gespraech.wav", "LIESMICH.txt"])
+    raw = archive.read(archive.namelist()[-1])
+    assert raw.startswith(b"\xef\xbb\xbf") and b"\r\n" in raw  # readable in Windows Notepad
+    guide = raw.decode("utf-8-sig")
+    assert "Aufgaben 46–55" in guide and "zweimal" in guide and "kein offizieller telc-Test" in guide
+    assert rendered and rendered[0].startswith("p-audio:hoeren_2:0:")  # the same cache as playing it
+
+    await client.post(f"{BASE}", json={"id": "p-no-audio", "mode": "practice", "sections": ["lesen_2"]})
+    empty = await client.get(f"{BASE}/p-no-audio/export/audio")
+    assert empty.status_code == 409 and empty.json()["detail"] == export.NO_AUDIO

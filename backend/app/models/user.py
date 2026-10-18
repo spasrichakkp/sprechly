@@ -85,3 +85,9 @@ class User(Base):
         DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
     last_login: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The invite this account registered with (``invites.id``); None for accounts made by an admin.
+    invite_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The learner's own OpenRouter key from Settings → Dein Konto, encrypted with
+    # app.core.secrets (never returned to the browser). Every OpenRouter call of this
+    # account uses it; without one, Mira's model features are unavailable.
+    openrouter_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)

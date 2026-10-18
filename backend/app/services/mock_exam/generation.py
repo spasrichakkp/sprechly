@@ -1,0 +1,117 @@
+"""Generate one telc Teil: strict JSON, schema + format checks, blind solver, shuffle.
+
+1. The generator writes the Teil (temperature 0.1, JSON mode). A reply that does not
+   validate or breaks the telc format is sent back with the problem (up to 3 attempts;
+   the first ones on the free models, the last one on the cheap fallback model).
+2. A second call solves the Teil without the key (``verification.solve``). Items where
+   it disagrees go back to the generator once for repair and are solved again.
+3. If a fresh Teil still has disagreements after the repair, the whole Teil is written
+   once more; after that the learner gets a clear error instead of a doubtful key.
+4. The order of headlines, ads, options and words is shuffled and the keys remapped, before
+   the checks and the solver see it (Sprachbausteine arrive with the right word first).
+"""
+
+import random
+import re
+
+from pydantic import BaseModel, ValidationError
+
+from app.content.telc_written import GENERATION
+from app.core.config import settings
+from app.models.mira import ExamLevel
+from app.models.mock_exam import MockSection
+from app.schemas.mock_exam import SECTION_CONTENT
+from app.services.llm.openrouter import parse_json_object
+from app.services.mock_exam.answers import from_marked_gaps, letters_from_text, reply_problem
+from app.services.mock_exam.calls import UNCLEAR, MockExamError, attempt_model, complete, log_event
+from app.services.mock_exam.checks import content_problem
+from app.services.mock_exam.prompts import generation_message, generation_prompt, repair_message
+from app.services.mock_exam.shuffle import shuffled
+from app.services.mock_exam.verification import disagreements, solve
+
+ATTEMPTS = 3
+FRESH_TEILE = 2
+MAX_TOKENS = 9000
+
+
+_OWN_NUMBER = re.compile(r"^\s*\d{1,2}\s*[.):]\s+")
+
+
+def _without_own_numbers(content: BaseModel) -> BaseModel:
+    """The browser numbers items the telc way; drop a "11." the model put in front itself."""
+    for field in ("situations", "statements", "questions", "texts"):
+        for item in getattr(content, field, None) or []:
+            for attr in ("text", "stem"):
+                value = getattr(item, attr, None)
+                if isinstance(value, str):
+                    setattr(item, attr, _OWN_NUMBER.sub("", value, count=1))
+    return content
+
+
+async def _validated(
+    section: MockSection, level: ExamLevel, messages: list[dict[str, str]], api_key: str, rng: random.Random
+) -> BaseModel:
+    """The generator's reply as a checked content model; retried with feedback on any problem."""
+    schema = SECTION_CONTENT[section]
+    for attempt in range(1, ATTEMPTS + 1):
+        model = attempt_model(settings.MIRA_MOCK_EXAM_MODEL, attempt, ATTEMPTS)
+        content = await complete(messages, api_key, model=model, max_tokens=MAX_TOKENS)
+        data = parse_json_object(content)
+        try:
+            if data is None:
+                raise ValueError("the reply was not one JSON object")
+            parsed = shuffled(schema.model_validate(letters_from_text(section, from_marked_gaps(section, data))), rng)
+            problem = content_problem(section, level, parsed)
+        except (ValidationError, ValueError) as err:
+            problem = reply_problem(err)
+        if problem is None:
+            return _without_own_numbers(parsed)
+        log_event("mock_exam_format_mismatch", section=section.value, attempt=attempt, problem=problem[:200])
+        messages = [
+            *messages[:2],
+            {"role": "assistant", "content": content[:12000]},
+            {"role": "user", "content": f"That JSON was rejected: {problem}. Return the corrected JSON."},
+        ]
+    raise MockExamError(UNCLEAR)
+
+
+async def _verified(
+    section: MockSection, level: ExamLevel, system: str, content: BaseModel, api_key: str, rng: random.Random
+) -> BaseModel | None:
+    """The content once a blind solver agrees with every key (after at most one repair), else None."""
+    for repair in (True, False):
+        disagreed = disagreements(section, content, await solve(section, level, content, api_key))
+        if not disagreed:
+            return content
+        log_event("mock_exam_key_disagreement", section=section.value, items=sorted(disagreed))
+        if not repair:
+            return None
+        messages = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": repair_message(section, content.model_dump_json(), disagreed)},
+        ]
+        content = await _validated(section, level, messages, api_key, rng)
+    return None
+
+
+async def generate_section(
+    section: MockSection,
+    level: ExamLevel,
+    theme: str,
+    explanation_language: str,
+    api_key: str,
+    rng: random.Random | None = None,
+) -> BaseModel:
+    """A Teil that follows the telc format and whose keys a blind solver confirmed."""
+    rng = rng or random.SystemRandom()
+    no_match = rng.randint(*GENERATION[level][section]["no_match"]) if section is MockSection.LESEN_3 else 0
+    system = generation_prompt(section, level, theme, explanation_language, no_match)
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": generation_message(section)}]
+    for _ in range(FRESH_TEILE):
+        content = await _validated(section, level, messages, api_key, rng)
+        if section is MockSection.SCHREIBEN:
+            return content  # no key to verify
+        confirmed = await _verified(section, level, system, content, api_key, rng)
+        if confirmed is not None:
+            return confirmed  # already shuffled
+    raise MockExamError(UNCLEAR)

@@ -1,0 +1,21 @@
+# Same line endings on macOS, Linux and Windows: a CRLF checkout breaks the bash scripts
+# ($'\r': command not found) and the text checks in the Node tests.
+* text=auto eol=lf
+
+# Windows launchers keep Windows line endings.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.onnx binary
+*.db binary
+*.woff binary
+*.woff2 binary

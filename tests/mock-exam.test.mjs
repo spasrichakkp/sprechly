@@ -1,0 +1,389 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DRAFT_KEY, MiraMockExam } from '../frontend/js/mock-exam.js';
+import {
+  answeredCount, blockOf, countWords, formatClock, formatPoints, newPaperId, scoresBySkill, splitGaps,
+} from '../frontend/js/mock-exam/model.js';
+import { teile } from '../frontend/js/mock-exam/teile.js';
+import { layout } from '../frontend/js/mock-exam/layout.js';
+import { attachmentName } from '../frontend/js/mock-exam/downloads.js';
+import { ACCOUNT_SCOPED_KEYS } from '../frontend/js/shared/account.js';
+
+// A root without a page: views that need the DOM do nothing, state logic still runs.
+const fakeRoot = () => ({
+  innerHTML: '', querySelector: () => null, querySelectorAll: () => [], contains: () => true, addEventListener() {},
+});
+
+function memoryStorage() {
+  const data = new Map();
+  return {
+    getItem: key => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+    removeItem: key => data.delete(key),
+  };
+}
+
+const section = (key, extra = {}) => ({
+  section: key, title: key, skill: key.split('_')[0], focus: '', instruction: '', status: 'ready',
+  first_item: 1, item_count: 5, max_score: 25, plays: 0, revision: 0, answers: {}, content: null,
+  score: null, results: null, writing: null, ...extra,
+});
+
+const LESEN_1 = {
+  headlines: 'abcdefghij'.split('').map(letter => ({ letter, text: `Überschrift ${letter}` })),
+  texts: [1, 2, 3, 4, 5].map(number => ({ number, text: `Text <b>${number}</b>` })),
+};
+
+function paper(mode, sections, extra = {}) {
+  return {
+    id: 'mx-1', level: 'B1', mode, status: 'open', started_at: null, submitted_at: null, revealed: mode === 'practice',
+    total_score: null, max_score: mode === 'full' ? 225 : 25, pass_score: mode === 'full' ? 135 : 15, passed: null,
+    writing_assessed: null, sections,
+    blocks: mode === 'full' ? [
+      { id: 'lesen_sprachbausteine', title: 'Leseverstehen und Sprachbausteine', minutes: 90, sections: ['lesen_1', 'lesen_2'] },
+      { id: 'hoeren', title: 'Hörverstehen', minutes: 30, sections: ['hoeren_1'] },
+    ] : [],
+    ...extra,
+  };
+}
+
+/* A server: answers by path, records every call as [method, path, body]. */
+function server(routes) {
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    const path = url.replace('/api/mira/mock-exam', '');
+    const method = options.method || 'GET';
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    calls.push([method, path, body]);
+    const route = routes[`${method} ${path.split('?')[0]}`];
+    const [status, reply] = typeof route === 'function' ? route(body) : route || [404, { detail: 'nicht gefunden' }];
+    return { ok: status < 400, status, json: async () => reply, blob: async () => ({}) };
+  };
+  return { calls, fetchImpl };
+}
+
+function exam(fetchImpl, { storage = memoryStorage(), win = {} } = {}) {
+  const timers = new Map();
+  let nextTimer = 0;
+  const controller = new MiraMockExam(fakeRoot(), {
+    fetchImpl,
+    storage,
+    win: {
+      setTimeout: fn => { nextTimer += 1; timers.set(nextTimer, fn); return nextTimer; },
+      clearTimeout: id => timers.delete(id),
+      setInterval: () => 1,
+      clearInterval() {},
+      confirm: () => true,
+      URL: { createObjectURL: () => 'blob:clip', revokeObjectURL() {} },
+      ...win,
+    },
+  });
+  controller.flushTimers = async () => {
+    for (const [id, fn] of [...timers]) {
+      timers.delete(id);
+      await fn();
+    }
+  };
+  return controller;
+}
+
+test('clock, words, gaps and points follow the telc paper', () => {
+  assert.equal(formatClock(90 * 60 * 1000), '1:30:00');
+  assert.equal(formatClock(61 * 1000 - 1), '01:01');
+  assert.equal(formatClock(-5), '00:00');
+  assert.equal(countWords('Liebe Anna, wie geht’s? Ich-Erzähler 2026!'), 6);
+  assert.deepEqual(splitGaps('Ich [21] dich [22].'), [
+    { type: 'text', value: 'Ich ' }, { type: 'gap', number: 21 }, { type: 'text', value: ' dich ' },
+    { type: 'gap', number: 22 }, { type: 'text', value: '.' },
+  ]);
+  assert.equal(formatPoints(37.5), '37,5');
+  assert.equal(answeredCount(section('lesen_1'), { 1: 'a', 3: 'c', 9: 'b' }), 2);
+  assert.equal(answeredCount(section('schreiben', { item_count: 0 }), { text: 'Hallo' }), 1);
+  assert.match(newPaperId(1, () => 0.5), /^mx-[a-z0-9]+-[a-z0-9]+$/);
+  const scored = paper('full', [
+    section('lesen_1', { score: 20 }), section('lesen_2', { score: 5 }),
+    section('sprachbausteine_1', { score: 15, max_score: 15 }),
+  ]);
+  assert.deepEqual(scoresBySkill(scored).map(s => [s.id, s.score, s.max]), [['lesen', 25, 50], ['sprachbausteine', 15, 15]]);
+  assert.equal(blockOf(scored, 'hoeren_1').id, 'hoeren');
+});
+
+test('the draft key is cleared with the account', () => {
+  assert.ok(ACCOUNT_SCOPED_KEYS.includes(DRAFT_KEY));
+});
+
+test('model text is escaped; texts and headlines sit side by side with one picker per text', () => {
+  const fake = { answers: { lesen_1: { 2: 'c' } }, paneView: {} };
+  const html = teile.renderLesen.call(fake, section('lesen_1', { content: LESEN_1 }));
+  assert.ok(html.includes('Text &lt;b&gt;1&lt;/b&gt;'));
+  assert.ok(!html.includes('<b>1</b>'));
+  assert.equal((html.match(/<select class="mx-pick/g) || []).length, 5);
+  assert.match(html, /<option value="c" selected>c · Überschrift c<\/option>/); // the choice reads as text
+  assert.match(html, /class="mx-pick is-set" data-number="2"/);
+  assert.match(html, /mx-pane--material[\s\S]*mx-pane--tasks/); // texts | headlines
+  assert.equal((html.match(/data-used="[a-j]"/g) || []).length, 10); // each headline shows where it is used
+});
+
+test('used headlines are marked with the texts that use them', () => {
+  const marks = {};
+  const items = {};
+  const element = (store, key, data) => (store[key] = {
+    dataset: data, textContent: '', classList: { toggle: (name, on) => { store[key][name] = on; } }, closest: () => null,
+  });
+  const view = {
+    usage: layout.usage,
+    current: 'lesen_1',
+    answers: { lesen_1: { 1: 'b', 3: 'b', 4: 'd' } },
+    root: { querySelectorAll: selector => (selector === '[data-used]'
+      ? ['b', 'd', 'e'].map(letter => element(marks, letter, { used: letter }))
+      : ['1', '2'].map(number => element(items, number, { item: number }))) },
+  };
+  layout.refreshUsage.call(view, 'lesen_1');
+  assert.equal(marks.b.textContent, '→ 1, 3');
+  assert.equal(marks.d.textContent, '→ 4');
+  assert.equal(marks.e.textContent, '');
+  assert.equal(items['1']['is-answered'], true);
+  assert.equal(items['2']['is-answered'], false);
+});
+
+test('a practice Teil: create, prepare, autosave with revisions, submit, results', async () => {
+  const prepared = section('lesen_1', { content: LESEN_1 });
+  const scored = paper('practice', [{ ...prepared, status: 'scored', score: 10, results: [] }], { status: 'scored', total_score: 10, passed: false });
+  const { calls, fetchImpl } = server({
+    'POST /papers': body => [200, paper('practice', [section(body.sections[0])])],
+    'POST /papers/mx-1/sections/lesen_1/prepare': [200, prepared],
+    'PUT /papers/mx-1/sections/lesen_1/answers': [200, { revision: 1, saved: true }],
+    'POST /papers/mx-1/submit': [200, scored],
+  });
+  const storage = memoryStorage();
+  const view = exam(fetchImpl, { storage });
+  view.init();
+  await view.startPaper('practice', ['lesen_1']);
+  await view.preparation; // a practice paper opens by itself once its Teil is written
+  assert.equal(view.view, 'paper');
+  assert.equal(view.current, 'lesen_1');
+  assert.deepEqual(calls[0].slice(0, 2), ['POST', '/papers']);
+  assert.equal(calls[0][2].mode, 'practice');
+  assert.deepEqual(calls[1].slice(0, 2), ['POST', '/papers/mx-1/sections/lesen_1/prepare']);
+  assert.equal(view.sectionOf('lesen_1').content.texts.length, 5);
+  assert.equal(view.isRunning, false); // practice has no clock
+
+  view.chooseAnswer('lesen_1', '1', 'd');
+  view.chooseAnswer('lesen_1', '2', 'a');
+  await view.flushTimers();
+  const saves = calls.filter(([method]) => method === 'PUT');
+  assert.equal(saves.length, 1); // the two clicks share one autosave
+  assert.deepEqual(saves[0][2], { revision: 1, answers: { 1: 'd', 2: 'a' } });
+  assert.deepEqual(JSON.parse(storage.getItem(DRAFT_KEY)).answers.lesen_1, { 1: 'd', 2: 'a' });
+
+  await view.submitCurrent();
+  const submit = calls.find(([method, path]) => method === 'POST' && path.endsWith('/submit'));
+  assert.deepEqual(submit[2], { sections: ['lesen_1'], answers: { lesen_1: { revision: 2, answers: { 1: 'd', 2: 'a' } } } });
+  assert.equal(view.view, 'results');
+  assert.match(view.root.innerHTML, /<strong>10<\/strong> von 25 Punkten/);
+  assert.equal(storage.getItem(DRAFT_KEY), null);
+});
+
+test('a full paper is written completely before its clock starts, then hands in whole blocks', async () => {
+  const lesen = [section('lesen_1', { first_item: 1 }), section('lesen_2', { first_item: 6 })];
+  const lesen2Ready = section('lesen_2', { first_item: 6, content: LESEN_1 });
+  const hoerenReady = section('hoeren_1', { first_item: 41, plays: 1, content: { clips: [{ index: 0, title: 'Text 1' }, { index: 1, title: 'Text 2' }], statements: [] } });
+  const afterBlock = paper('full', [
+    { ...lesen2Ready, section: 'lesen_1', status: 'scored' }, { ...lesen2Ready, status: 'scored' }, hoerenReady,
+  ]);
+  let lesen2 = [503, { detail: 'Dieser Prüfungsteil konnte nicht zuverlässig erstellt werden.' }];
+  const { calls, fetchImpl } = server({
+    'POST /papers': [200, paper('full', [...lesen, section('hoeren_1', { first_item: 41, plays: 1 })])],
+    'POST /papers/mx-1/sections/lesen_1/prepare': [200, section('lesen_1', { content: LESEN_1 })],
+    'POST /papers/mx-1/sections/lesen_2/prepare': () => lesen2,
+    'POST /papers/mx-1/sections/hoeren_1/prepare': [200, hoerenReady],
+    'GET /papers/mx-1/sections/hoeren_1/clips/0/audio': [200, {}],
+    'GET /papers/mx-1/sections/hoeren_1/clips/1/audio': [200, {}],
+    'POST /papers/mx-1/submit': [200, afterBlock],
+  });
+  const view = exam(fetchImpl);
+  view.init();
+  await view.startPaper('full', []);
+  await view.preparation;
+  // Every Teil was requested at once, the Hören audio loaded; the clock has not started.
+  assert.equal(view.view, 'preparing');
+  assert.equal(view.deadline, null);
+  for (const key of ['lesen_1', 'lesen_2', 'hoeren_1']) {
+    assert.ok(calls.some(([, path]) => path === `/papers/mx-1/sections/${key}/prepare`), key);
+  }
+  assert.equal(calls.filter(([, path]) => path.endsWith('/lesen_2/prepare')).length, 2); // one quiet retry
+  assert.deepEqual(calls.filter(([, path]) => path.endsWith('/audio')).map(([, path]) => path.split('/').at(-2)), ['0', '1']);
+  assert.equal(view.audio.urls['mx-1:hoeren_1:0'], 'blob:clip');
+  assert.match(view.errors.lesen_2, /zuverlässig/);
+  assert.deepEqual(view.unpreparedSections(), ['lesen_2']);
+
+  lesen2 = [200, lesen2Ready];
+  view.retryPreparing('lesen_2');
+  await view.preparation;
+  assert.deepEqual(view.unpreparedSections(), []);
+  assert.equal(view.view, 'preparing'); // a full paper waits for "Prüfung beginnen"
+
+  view.beginPaper();
+  await view.preparation;
+  assert.equal(view.isRunning, true);
+  assert.equal(view.current, 'lesen_1');
+  assert.ok(view.deadline > Date.now() + 89 * 60 * 1000);
+  const before = calls.length;
+
+  await view.submitCurrent();
+  assert.equal(calls.slice(before).filter(([, path]) => path.endsWith('/prepare')).length, 0); // nothing written late
+  const submit = calls.find(([, path]) => path.endsWith('/submit'));
+  assert.deepEqual(submit[2].sections, ['lesen_1', 'lesen_2']);
+  assert.equal(view.current, 'hoeren_1');
+  assert.ok(view.blockStarts.hoeren);
+});
+
+test('a running block is handed in when its time is up', async () => {
+  let submitted = 0;
+  const view = exam(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  view.paper = paper('full', [section('lesen_1', { content: LESEN_1 }), section('lesen_2')]);
+  view.view = 'paper';
+  view.current = 'lesen_1';
+  view.submitCurrent = async () => { submitted += 1; };
+  view.deadline = Date.now() - 1;
+  view.updateClock();
+  view.updateClock();
+  assert.equal(submitted, 1);
+  assert.equal(view.expiring, true);
+});
+
+test('Hören plays each text only as often as telc allows in a full paper', async () => {
+  const played = [];
+  class FakeAudio {
+    constructor(url) { this.url = url; this.listeners = {}; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    play() { played.push(this); return Promise.resolve(); }
+    pause() {}
+  }
+  const hoeren = section('hoeren_1', { first_item: 41, plays: 1, content: { clips: [{ index: 0, title: 'N1' }], statements: [] } });
+  const { calls, fetchImpl } = server({ 'GET /papers/mx-1/sections/hoeren_1/clips/0/audio': [200, {}] });
+  const view = exam(fetchImpl, { win: { Audio: FakeAudio } });
+  view.paper = paper('full', [hoeren]);
+  view.current = 'hoeren_1';
+  await view.playClip('hoeren_1', 0);
+  assert.equal(played.length, 1);
+  await view.playClip('hoeren_1', 0); // still playing
+  played[0].listeners.ended();
+  await view.playClip('hoeren_1', 0); // no plays left
+  assert.equal(played.length, 1);
+  assert.equal(calls.length, 1);
+
+  view.paper = paper('practice', [hoeren]);
+  await view.playClip('hoeren_1', 0); // practice: again, from the cached audio
+  assert.equal(played.length, 2);
+  assert.equal(calls.length, 1);
+});
+
+test('an unfinished full paper is resumed from the draft after a reload', async () => {
+  const storage = memoryStorage();
+  storage.setItem(DRAFT_KEY, JSON.stringify({
+    paperId: 'mx-1', current: 'lesen_2', blockStarts: { lesen_sprachbausteine: Date.now() - 60 * 60 * 1000 },
+    answers: { lesen_1: { 1: 'b' } }, revisions: { lesen_1: 3 },
+  }));
+  const open = paper('full', [section('lesen_1', { content: LESEN_1, revision: 3 }), section('lesen_2', { content: LESEN_1 })]);
+  const { calls, fetchImpl } = server({ 'GET /papers/mx-1': [200, open] });
+  const view = exam(fetchImpl, { storage });
+  await view.open();
+  assert.equal(calls[0][1], '/papers/mx-1');
+  assert.equal(view.current, 'lesen_2');
+  assert.deepEqual(view.answers.lesen_1, { 1: 'b' });
+  const left = view.deadline - Date.now();
+  assert.ok(left < 31 * 60 * 1000 && left > 29 * 60 * 1000); // the clock did not restart
+});
+
+test('a reload during a started paper goes straight back in and writes missing Teile quietly', async () => {
+  const { calls, fetchImpl } = server({
+    'POST /papers/mx-1/sections/lesen_2/prepare': [200, section('lesen_2', { first_item: 6, content: LESEN_1 })],
+  });
+  const view = exam(fetchImpl);
+  view.init();
+  const started = Date.now() - 5 * 60 * 1000;
+  view.loadPaper(paper('full', [section('lesen_1', { content: LESEN_1 }), section('lesen_2', { first_item: 6 })]),
+    { current: 'lesen_1', blockStarts: { lesen_sprachbausteine: started } });
+  await view.preparation;
+  assert.equal(view.view, 'paper');
+  assert.equal(view.current, 'lesen_1');
+  assert.ok(view.deadline <= started + 90 * 60 * 1000); // the clock kept running
+  assert.ok(calls.some(([, path]) => path.endsWith('/lesen_2/prepare')));
+  assert.deepEqual(view.unpreparedSections(), []);
+});
+
+test('a refused key stops the preparation and is said once', async () => {
+  const limit = 'Das Ausgabenlimit deines OpenRouter-Schlüssels ist erreicht.';
+  const { calls, fetchImpl } = server({
+    'POST /papers': [200, paper('full', [section('lesen_1'), section('lesen_2', { first_item: 6 }), section('hoeren_1', { first_item: 41 })])],
+    'POST /papers/mx-1/sections/lesen_1/prepare': [403, { detail: limit }],
+    'POST /papers/mx-1/sections/lesen_2/prepare': [403, { detail: limit }],
+    'POST /papers/mx-1/sections/hoeren_1/prepare': [403, { detail: limit }],
+  });
+  const view = exam(fetchImpl);
+  view.init();
+  await view.startPaper('full', []);
+  await view.preparation;
+  assert.equal(view.accountProblem, limit);
+  assert.deepEqual(view.errors, {}); // not repeated on every Teil
+  // Four workers start together, nothing is retried, and no worker picks up more Teile.
+  assert.ok(calls.filter(([, path]) => path.endsWith('/prepare')).length <= 3);
+  assert.equal(view.deadline, null);
+});
+
+test('Sprachbausteine gaps stay whole inside a letter with line breaks', () => {
+  const content = { title: 'Brief', text: 'Liebe Anna,\nich [21] dich.\n\nViele Grüße', gaps: [{ number: 21, options: [
+    { letter: 'a', text: 'grüße' }, { letter: 'b', text: 'grüßt' }, { letter: 'c', text: 'grüßen' }] }] };
+  const html = teile.renderSprachbausteine.call({ answers: { sprachbausteine_1: { 21: 'a' } }, paneView: {} },
+    section('sprachbausteine_1', { content }));
+  assert.match(html, /<select class="is-set" data-number="21" aria-label="Lücke 21"><option value="">……<\/option><option value="a" selected>grüße<\/option>/);
+  assert.ok(!/<select[^>]*<br>/.test(html));
+  assert.match(html, /Liebe Anna,<br>ich /);
+});
+
+test('the paper downloads as PDF; a full paper offers its audio only after the hand-in', async () => {
+  assert.equal(attachmentName('attachment; filename="Sprechly-Modelltest-B1-2026-10-17.pdf"'), 'Sprechly-Modelltest-B1-2026-10-17.pdf');
+  assert.equal(attachmentName(null), '');
+  const requests = [];
+  let reply = { ok: true, status: 200, name: 'Sprechly-Modelltest-B1-2026-10-17.pdf' };
+  const fetchImpl = async url => {
+    requests.push(url);
+    return {
+      ok: reply.ok, status: reply.status,
+      headers: { get: name => (name === 'Content-Disposition' ? `attachment; filename="${reply.name}"` : null) },
+      blob: async () => ({ size: 3 }),
+      json: async () => ({ detail: 'Die Hörtexte einer kompletten Prüfung kannst du nach der Abgabe herunterladen.' }),
+    };
+  };
+  const view = exam(fetchImpl);
+  const saved = [];
+  view.saveBlob = (blob, name) => saved.push(name);
+  const hoeren = section('hoeren_1', { skill: 'hoeren', content: { clips: [{ index: 0, title: 'Text 1' }], statements: [] } });
+  view.paper = paper('full', [section('lesen_1', { content: LESEN_1 }), hoeren]);
+
+  const buttons = view.downloadButtons();
+  assert.match(buttons, /data-kind="pdf"/);
+  assert.match(buttons, /data-kind="audio" disabled/);
+  assert.match(buttons, /Hörtexte nach der Abgabe/);
+  await view.download('audio');
+  assert.deepEqual(requests, []); // locked: no request at all
+
+  const pending = view.download('pdf');
+  assert.equal(view.downloading.pdf, true);
+  assert.match(view.downloadButtons(), /PDF wird erstellt/);
+  await pending;
+  assert.deepEqual(requests, ['/api/mira/mock-exam/papers/mx-1/export/pdf']);
+  assert.deepEqual(saved, ['Sprechly-Modelltest-B1-2026-10-17.pdf']);
+  assert.equal(view.downloading.pdf, false);
+
+  view.paper = { ...view.paper, status: 'scored' };
+  assert.doesNotMatch(view.downloadButtons(), /disabled/);
+  reply = { ok: false, status: 503 };
+  await view.download('audio');
+  assert.equal(requests.at(-1), '/api/mira/mock-exam/papers/mx-1/export/audio');
+  assert.equal(saved.length, 1);
+  assert.match(view.downloadNote, /nach der Abgabe/); // the server's reason is shown
+  assert.match(view.downloadButtons(true), /data-kind="pdf"/); // the exam header only offers the PDF
+  assert.doesNotMatch(view.downloadButtons(true), /audio/);
+});

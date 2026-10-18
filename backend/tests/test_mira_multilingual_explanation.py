@@ -1,6 +1,7 @@
 """Tests for Mira Multilingual Explanation Bridge (German + English + Punjabi)."""
 import pytest
-from app.services.mira_service import mira_service, CURATED_SCENARIOS
+from app.services.tutor.service import mira_service
+from app.content.scenarios import CURATED_SCENARIOS
 
 
 def test_deterministic_punjabi_gurmukhi_explanation():

@@ -1,0 +1,189 @@
+"""Instructions for generating one telc Teil, for the blind solver and for repairs.
+
+Every prompt is built from ``content/telc_written``: counts, lengths, text kinds and the
+theme come from the table, so the generator, the checks and the scoring agree.
+"""
+
+import json
+from typing import Any
+
+from app.content.telc_written import GENERATION, SECTIONS, item_numbers
+from app.models.mira import ExamLevel
+from app.models.mock_exam import MockSection
+from app.services.learner.identity import language_name
+
+_SHAPES: dict[MockSection, str] = {
+    MockSection.LESEN_1: (
+        '{"headlines": [str × 10], "texts": [{"text": str, "answer": "a"–"j", "explanation": str} × 5]}'
+    ),
+    MockSection.LESEN_2: (
+        '{"title": str, "text": str, "questions": [{"stem": str, "options": [str, str, str], '
+        '"answer": "a"|"b"|"c", "explanation": str, "evidence": str} × 5]}'
+    ),
+    MockSection.LESEN_3: (
+        '{"situations": [{"text": str, "answer": "a"–"l" or "x", "explanation": str} × 10], '
+        '"ads": [{"title": str, "text": str} × 12]}'
+    ),
+    MockSection.SPRACHBAUSTEINE_1: (
+        '{"title": str, "text": "<the letter with twelve gaps written as {right|wrong|wrong}>", '
+        '"explanations": [str × 12, one per gap in order]}'
+    ),
+    MockSection.SPRACHBAUSTEINE_2: (
+        '{"title": str, "text": "<the text with twelve gaps written as {word}>", "distractors": [str × 5], '
+        '"explanations": [str × 12, one per gap in order]}'
+    ),
+    MockSection.HOEREN_1: (
+        '{"clips": [{"title": str, "lines": [{"speaker": str, "voice": "female"|"male", "text": str}]} × 5], '
+        '"statements": [{"text": str, "answer": "r"|"f", "explanation": str, "evidence": str} × 5]}'
+    ),
+    MockSection.HOEREN_2: (
+        '{"clips": [{"title": str, "lines": [{"speaker": str, "voice": "female"|"male", "text": str}, …]} × 1], '
+        '"statements": [{"text": str, "answer": "r"|"f", "explanation": str, "evidence": str} × 10]}'
+    ),
+    MockSection.HOEREN_3: (
+        '{"clips": [{"title": str, "lines": [{"speaker": str, "voice": "female"|"male", "text": str}]} × 5], '
+        '"statements": [{"text": str, "answer": "r"|"f", "explanation": str, "evidence": str} × 5]}'
+    ),
+    MockSection.SCHREIBEN: (
+        '{"tasks": [{"title": str, "situation": str, "task": str, "leitpunkte": [str × 4], '
+        '"formality": "informell"|"halbformell"|"formell"}]}'
+    ),
+}
+
+
+def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
+    spec = GENERATION[level][section]
+    words = spec.get("words")
+    length = f"{words[0]}–{words[1]} words" if words else ""
+    rules = {
+        MockSection.LESEN_1: lambda: (
+            f"Five texts ({spec['kinds']}), {length} each, each about a different aspect of the theme. Ten "
+            "short headlines (3–8 words): five fit exactly one text each by its MAIN IDEA, paraphrased (a "
+            "headline never repeats the place names or key nouns of its text, so it cannot be matched by "
+            "spotting a word); five are plausible distractors that reuse words or details of the texts but do "
+            "not state their main idea. "
+            "answer = the letter of the matching headline in your list (a = first headline)."
+        ),
+        MockSection.LESEN_2: lambda: (
+            f"One {spec['kinds']}, {length}, with a title. Five questions in the order of the text, each "
+            "with three options; exactly one is supported by the text, the two distractors use words from "
+            "the text but say something it does not say. evidence = the sentence of the text that decides it, "
+            "copied exactly."
+        ),
+        MockSection.LESEN_3: lambda: (
+            f"Ten situations: one sentence each about a person who needs something (a course, a flat, a "
+            f"job, a service, an event) with one or two concrete conditions, said in their own words (never "
+            f"the ad's title or wording). Twelve {spec['kinds']}, "
+            f"{length} each, with a title. Exactly {no_match} of the ten situations have NO fitting ad "
+            "(answer \"x\"); each other situation fits exactly one ad, every ad is used at most once. "
+            "Unused ads are distractors close to a situation but wrong in one detail (day, price, place, "
+            "age group). answer = the letter of the fitting ad (a = first ad) or \"x\"."
+        ),
+        MockSection.SPRACHBAUSTEINE_1: lambda: (
+            f"A {spec['kinds']} of {length} with twelve gaps, each standing for ONE word and spread over the "
+            "whole text. Write every gap inside the text as {right|wrong|wrong}: the correct word first, then two wrong words of the same "
+            f"kind (e.g. {{obwohl|weil|damit}}, {{dem|den|des}}). Test grammar: {spec['targets']}. "
+            "Exactly one option is grammatically and logically correct. "
+            "Before answering, read the whole sentence with each option: the key must sound natural to a native "
+            "speaker (a relative clause about a whole clause takes 'was'), the other two must be clearly wrong."
+        ),
+        MockSection.SPRACHBAUSTEINE_2: lambda: (
+            f"A {spec['kinds']} of {length} with twelve gaps, each standing for ONE word and spread over the "
+            "whole text. Write every gap inside the text as {word} with the word that belongs there (twelve "
+            "different words). Test "
+            f"vocabulary: {spec['targets']}. Every gap must allow exactly one word of the bank: make the context "
+            "decide it (a fixed preposition after a verb or noun, a case, a clause type). distractors = five "
+            "other words that are impossible in EVERY gap (wrong word class or a form that breaks the "
+            "sentence); never a synonym or a word of the same kind that could also fit (not 'deshalb' when "
+            "'darum' is a gap word, not 'in' when 'auf' is)."
+        ),
+        MockSection.HOEREN_1: lambda: (
+            f"Five {spec['kinds']}, {length} each, one speaker (\"Sprecherin\" or \"Sprecher\") per clip, "
+            "different topics within the theme. One statement per clip about its MAIN message (global "
+            "understanding), in the same order. Mix richtig and falsch (2 or 3 of each)."
+        ),
+        MockSection.HOEREN_2: lambda: (
+            f"One {spec['kinds']}: a host and a guest of the other gender (voices female and male), "
+            f"{length} in total, natural spoken German with short turns (2–4 sentences each). Ten statements "
+            "about details, in the order of the interview; 4–6 of them richtig."
+        ),
+        MockSection.HOEREN_3: lambda: (
+            f"Five {spec['kinds']}, {length} each, one speaker per clip; each contains one concrete piece of "
+            "information (time, platform, price, phone number, new date). One statement per clip about "
+            "that detail, in the same order. Mix richtig and falsch (2 or 3 of each)."
+        ),
+        MockSection.SCHREIBEN: lambda: (
+            f"{spec['tasks']} writing task(s) for {spec['kinds']}"
+            + (", two different text types (A and B), the learner chooses one" if spec["tasks"] > 1 else "")
+            + ". situation = the stimulus in German (a letter or e-mail received, an ad, a notice) of 40–120 "
+            "words; task = what to write and to whom; exactly four Leitpunkte (short German phrases, e.g. "
+            "'Grund für Ihr Schreiben'); formality = what the recipient needs. Never invent details about the "
+            "learner (no name, age, home country)."
+        ),
+    }
+    return rules[section]()
+
+
+def generation_prompt(
+    section: MockSection, level: ExamLevel, theme: str, explanation_language: str, no_match: int
+) -> str:
+    spec = SECTIONS[section]
+    numbers = item_numbers(section)
+    numbering = f" Items are numbered {numbers.start}–{numbers.stop - 1} in array order." if spec["items"] else ""
+    notes = "simple German" if explanation_language == "de" else language_name(explanation_language)
+    return (
+        f"You write original exam material for a telc Deutsch {level.value} mock exam: {spec['title']} "
+        f"({spec['focus']}). Theme: {theme}.{numbering}\n"
+        f"Write authentic standard German (Hochdeutsch) at {level.value} level, like a real telc paper: "
+        "realistic names, places in Germany, Austria or Switzerland, plausible times, prices and numbers. "
+        "Never copy published exam material. Do not number items yourself.\n"
+        f"Task rules: {_rules(section, level, no_match)}\n"
+        f"Every explanation: one or two sentences in {notes}, quoting the German words that decide the "
+        "answer. Never name an option by its letter (the options are shuffled later).\n"
+        f"Return JSON only, in exactly this shape:\n{_SHAPES[section]}"
+    )
+
+
+def generation_message(section: MockSection) -> str:
+    return f"Write {SECTIONS[section]['title']} now."
+
+
+def solver_prompt(section: MockSection, level: ExamLevel) -> str:
+    spec = SECTIONS[section]
+    choices = (
+        'answer "r" (richtig) or "f" (falsch)'
+        if spec["skill"] == "hoeren"
+        else f"answer with one letter from: {', '.join(spec['answers'])}"
+    )
+    hint = ' Use "x" when no ad fits a situation.' if section is MockSection.LESEN_3 else ""
+    return (
+        f"You are a careful, highly proficient candidate in a telc Deutsch {level.value} exam, "
+        f"{spec['title']}. {spec['instruction']}\nSolve every item using only the material; for each item "
+        f"{choices}.{hint} For Hören you get the transcript instead of the audio.\n"
+        "Read every item in full with each option. If no option is clearly right, or more than one could be "
+        'right, answer "?" for that item: a fair exam item has exactly one defensible answer.\n'
+        'Return JSON only: {"answers": {"<item number>": "<answer>"}}'
+    )
+
+
+def solver_message(material: dict[str, Any]) -> str:
+    return json.dumps(material, ensure_ascii=False)
+
+
+def repair_message(section: MockSection, content_json: str, disagreements: dict[str, tuple[str, str]]) -> str:
+    def verdict(solver: str) -> str:
+        if solver == "?":
+            return "found no single defensible answer (none or several options fit)"
+        return f"chose \"{solver}\"" if solver else "gave no answer"
+
+    lines = "\n".join(
+        f"- item {number}: the key says \"{key}\", a careful candidate {verdict(solver)}"
+        for number, (key, solver) in disagreements.items()
+    )
+    return (
+        f"Here is a generated {SECTIONS[section]['title']} with its answer key:\n{content_json}\n\n"
+        f"An independent candidate solved it without the key and disagreed on these items:\n{lines}\n"
+        "For each listed item make exactly one answer clearly right from the material alone: change "
+        "the item, its options, the text or the key, whichever makes the task fair. Keep all other items "
+        "and every rule above. Return the full corrected JSON in the same shape."
+    )

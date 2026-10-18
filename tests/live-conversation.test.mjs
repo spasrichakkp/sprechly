@@ -597,3 +597,69 @@ test('an established LiveKit call resumes through Pipecat after the room disconn
     live.stop();
   }
 });
+
+test('a server-ended call stops without reconnecting and explains why', () => {
+  const { live } = fixture();
+  const track = { enabled: true, stop() {} };
+  live.transport = 'pipecat';
+  live.hasConnected = true;
+  live.microphone = { getAudioTracks: () => [track], getTracks: () => [track] };
+  live.handlePipecatSocketFailure = () => { throw Error('A server-ended call must not reconnect'); };
+
+  live.handleOpenRouterEvent({ type: 'session_idle_warning', seconds_left: 30 });
+  assert.match(element('live-detail').textContent, /Bist du noch da\? .* 30 Sekunden/);
+
+  const generation = live.generation;
+  live.handleOpenRouterEvent({ type: 'session_ended', reason: 'idle', message: 'Nach 3 Minuten ohne Sprechen beendet.' });
+  assert.equal(live.active, false);
+  assert.equal(live.reconnecting, false);
+  assert.ok(live.generation > generation, 'late socket events from the ended call are ignored');
+  assert.equal(element('live-detail').textContent, 'Nach 3 Minuten ohne Sprechen beendet.');
+});
+
+test('the session backstop follows the server limit and restarts on the next call', () => {
+  const { live } = fixture();
+  const timers = [];
+  const nativeTimeout = globalThis.setTimeout;
+  const nativeInterval = globalThis.setInterval;
+  globalThis.setTimeout = (callback, delay) => { timers.push({ callback, delay }); return timers.length; };
+  globalThis.setInterval = () => 0;
+  live.muteButton = element('live-mute');
+  live.interruptButton = element('live-interrupt');
+  live.button = element('live-button');
+  live.detail = element('live-detail');
+  try {
+    live.ready({ type: 'ready', call_limits: { idle_timeout_secs: 180, max_duration_secs: 600 } });
+    const backstop = timers.find(timer => timer.delay === 605000);
+    assert.ok(backstop, 'backstop fires just after the 10-minute server limit');
+    live.stop();
+    assert.equal(live.sessionTimer, null);
+
+    live.ready({ type: 'ready' });
+    assert.ok(timers.some(timer => timer.delay === 30 * 60 * 1000 + 5000), 'a second call gets its own backstop');
+  } finally {
+    globalThis.setTimeout = nativeTimeout;
+    globalThis.setInterval = nativeInterval;
+    live.stop();
+  }
+});
+
+test('a learner correction reaches the Tafel even after a newer turn began', () => {
+  const { live, app } = fixture();
+  const received = [];
+  app.handleLearnerCorrection = (correction, options) => received.push({ correction, options });
+  const row = { id: 'row-3' };
+  live.transport = 'pipecat';
+  live.rows.set('user-3', { element: row });
+  live.turnId = 4; // the learner already started the next sentence
+
+  live.handleOpenRouterEvent({
+    type: 'learner_correction', turn_id: 3,
+    correction: { id: 'learner-correction-s-3', fixes: [{ wrong: 'gehen', right: 'gehe' }] },
+  });
+
+  assert.equal(received.length, 1);
+  assert.equal(received[0].correction.id, 'learner-correction-s-3');
+  assert.equal(received[0].options.row, row);
+  live.stop();
+});

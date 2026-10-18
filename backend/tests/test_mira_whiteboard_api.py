@@ -2,7 +2,7 @@
 import pytest
 
 
-from app.services.mira_service import mira_service
+from app.services.tutor.service import mira_service
 
 
 @pytest.mark.asyncio

@@ -11,18 +11,19 @@ from pipecat.frames.frames import (
     LLMFullResponseEndFrame,
     LLMFullResponseStartFrame,
     LLMTextFrame,
+    TTSTextFrame,
 )
 from pipecat.processors.frame_processor import FrameDirection
 
 from app.core.config import settings
-from app.services.mira_livekit import (
-    LiveKitEventDispatcher,
+from app.services.live.livekit import (
     generate_livekit_token,
     get_livekit_session_status,
     is_livekit_configured,
     start_livekit_session,
 )
-from app.services.mira_pipecat import MiraBoardActionFrame
+from app.services.live.pipecat.livekit_events import LiveKitEventDispatcher
+from app.services.live.pipecat.serializer import MiraBoardActionFrame
 
 
 def test_generate_livekit_token_claims(monkeypatch):
@@ -65,7 +66,7 @@ def test_is_livekit_configured(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_livekit_availability_reporting(client, monkeypatch):
+async def test_livekit_availability_reporting(client, monkeypatch, learner_openrouter_key):
     """GET /api/mira/live/config includes livekit_configured."""
     client.base_url = "http://localhost"
 
@@ -83,7 +84,6 @@ async def test_livekit_availability_reporting(client, monkeypatch):
     monkeypatch.setattr(settings, "LIVEKIT_API_SECRET", "secret")
     # LiveKit also needs the shared STT/LLM keys; don't depend on a developer's .env.
     monkeypatch.setattr(settings, "DEEPGRAM_API_KEY", "dg-test")
-    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "or-test")
     res2 = await client.get("/api/mira/live/config")
     assert res2.status_code == 200
     data2 = res2.json()
@@ -109,17 +109,16 @@ async def test_livekit_token_unconfigured(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_livekit_token_configured(client, monkeypatch, db_session):
+async def test_livekit_token_configured(client, monkeypatch, db_session, learner_openrouter_key):
     """POST /api/mira/live/livekit/token returns tokens and room when configured."""
     client.base_url = "http://localhost"
 
     monkeypatch.setattr(settings, "LIVEKIT_URL", "wss://test.livekit.cloud")
     monkeypatch.setattr(settings, "LIVEKIT_API_KEY", "devkey")
     monkeypatch.setattr(settings, "LIVEKIT_API_SECRET", "secret123456789012345678901234567890")
-    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-openrouter-key")
     monkeypatch.setattr(settings, "DEEPGRAM_API_KEY", "test-deepgram-key")
 
-    with patch("app.routers.mira_live.start_livekit_session") as start_session:
+    with patch("app.api.routes.live_livekit.start_livekit_session") as start_session:
         payload = {
             "scenario": "free_conversation",
             "pace": "balanced",
@@ -146,19 +145,23 @@ async def test_livekit_token_configured(client, monkeypatch, db_session):
 
 
 @pytest.mark.asyncio
-async def test_livekit_worker_start_failure_is_reported_to_local_client(client, monkeypatch):
+async def test_livekit_worker_start_failure_is_reported_to_local_client(client, db_session, monkeypatch):
     """The browser can see an agent startup failure instead of waiting on an empty room."""
-    from app.services import mira_livekit
+    from app.services.live import livekit as mira_livekit
 
     async def fail_before_connect(**_kwargs):
         raise RuntimeError("private provider detail")
 
     monkeypatch.setattr(mira_livekit, "run_livekit_session", fail_before_connect)
+    from app.repositories.learners import get_or_create_learner
+
+    learner_id = (await get_or_create_learner(db_session)).id
     session_id = "test-livekit-startup-failure"
-    start_livekit_session(session_id, {})
+    start_livekit_session(session_id, {"user_id": learner_id})
     await asyncio.sleep(0)
 
-    status = get_livekit_session_status(session_id)
+    assert get_livekit_session_status(session_id, learner_id + 1) is None  # another learner
+    status = get_livekit_session_status(session_id, learner_id)
     assert status == {
         "status": "failed",
         "message": "Mira konnte dem LiveKit-Raum nicht beitreten. Bitte versuche es erneut.",
@@ -169,6 +172,31 @@ async def test_livekit_worker_start_failure_is_reported_to_local_client(client, 
     assert response.status_code == 200
     assert response.json() == status
     assert "private provider detail" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_livekit_dispatcher_saves_miras_replies():
+    """LiveKit calls used to keep only the learner's side of the conversation."""
+    saved = []
+
+    async def persist(role, content):
+        saved.append((role, content))
+
+    transport = MagicMock()
+    transport.send_message = AsyncMock()
+    dispatcher = LiveKitEventDispatcher(transport=transport, session_id="s", on_transcript=persist)
+    dispatcher.current_turn_id = 1
+    for frame in (
+        LLMFullResponseStartFrame(),
+        TTSTextFrame(text="Hallo Sahil!", aggregated_by="sentence"),
+        LLMFullResponseEndFrame(),
+        LLMFullResponseStartFrame(),
+        TTSTextFrame(text="Wie war", aggregated_by="sentence"),
+    ):
+        await dispatcher.process_frame(frame, FrameDirection.DOWNSTREAM)
+    await dispatcher.replies.flush()  # the call ended mid-reply
+
+    assert saved == [("assistant", "Hallo Sahil!"), ("assistant", "Wie war")]
 
 
 @pytest.mark.asyncio

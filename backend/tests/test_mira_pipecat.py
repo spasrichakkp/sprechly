@@ -24,19 +24,21 @@ from pydantic import ValidationError
 from websockets.protocol import State
 
 from app.core.config import settings
-from app.routers.mira_live import LiveStart
-from app.services.mira_pipecat import (
+from app.schemas.live import LiveStart
+from app.services.live.pipecat.board import MiraPedagogyProcessor
+from app.services.live.pipecat.components import USER_SPEECH_TIMEOUTS, silero_vad
+from app.services.live.pipecat.context import build_pipecat_context_messages
+from app.services.live.pipecat.serializer import MiraBoardActionFrame, MiraWebsocketFrameSerializer
+from app.services.live.pipecat.stt import (
     TRANSCRIPTION_RETRY_MARKER,
-    USER_SPEECH_TIMEOUTS,
-    MiraBoardActionFrame,
-    MiraDeepgramTTSService,
-    MiraEdgeTTSService,
-    MiraPedagogyProcessor,
+    UNSURE_END,
+    UNSURE_START,
     MiraTranscriptionQualityProcessor,
-    MiraWebsocketFrameSerializer,
     _create_mira_deepgram_stt,
-    build_pipecat_context_messages,
+    learner_turn_text,
 )
+from app.services.live.pipecat.tts import MiraDeepgramTTSService
+from app.services.live.pipecat.tts_edge import MiraEdgeTTSService
 
 
 @pytest.mark.asyncio
@@ -102,6 +104,43 @@ async def test_serializer_persists_only_the_completed_tts_transcript():
 
 
 @pytest.mark.asyncio
+async def test_serializer_keeps_an_interrupted_reply_once():
+    saved = []
+
+    async def persist(role, content):
+        saved.append((role, content))
+
+    serializer = MiraWebsocketFrameSerializer(on_transcript=persist)
+    serializer.current_turn_id = 2
+    await serializer.serialize(LLMFullResponseStartFrame())
+    await serializer.serialize(TTSTextFrame(text="Das klingt gut.", aggregated_by="sentence"))
+    await serializer.serialize(InterruptionFrame())
+    # Late pieces of the cancelled reply are not saved as a second message.
+    await serializer.serialize(TTSTextFrame(text="Und dann?", aggregated_by="sentence"))
+    await serializer.serialize(LLMFullResponseEndFrame())
+
+    assert saved == [("assistant", "Das klingt gut.")]
+
+
+@pytest.mark.asyncio
+async def test_serializer_saves_the_reply_in_progress_when_the_call_ends():
+    """Hanging up while Mira speaks: the end-of-reply frame never arrives."""
+    saved = []
+
+    async def persist(role, content):
+        saved.append((role, content))
+
+    serializer = MiraWebsocketFrameSerializer(on_transcript=persist)
+    serializer.current_turn_id = 5
+    await serializer.serialize(LLMFullResponseStartFrame())
+    await serializer.serialize(TTSTextFrame(text="Was hast du gestern gemacht?", aggregated_by="sentence"))
+    await serializer.replies.flush()
+    await serializer.replies.flush()  # idempotent
+
+    assert saved == [("assistant", "Was hast du gestern gemacht?")]
+
+
+@pytest.mark.asyncio
 async def test_serializer_persists_typed_live_turns():
     saved = []
     events = []
@@ -122,12 +161,12 @@ async def test_serializer_persists_typed_live_turns():
 
 @pytest.mark.asyncio
 async def test_serializer_logs_audio_delivery_totals_without_transcript_text(monkeypatch):
-    from app.services import mira_pipecat
+    from app.services.live.pipecat import diagnostics
 
     events = []
     monkeypatch.setattr(
-        mira_pipecat,
-        "_log_pipecat_event",
+        diagnostics,
+        "log_event",
         lambda event, **fields: events.append((event, fields)),
     )
     serializer = MiraWebsocketFrameSerializer(session_id="test-session")
@@ -268,12 +307,12 @@ def test_deepgram_stt_uses_german_verbatim_settings_and_mira_keyterms():
 
 @pytest.mark.asyncio
 async def test_low_confidence_transcript_is_replaced_and_never_forwarded_as_learner_text(monkeypatch):
-    from app.services import mira_pipecat
+    from app.services.live.pipecat import diagnostics
 
     events = []
     monkeypatch.setattr(
-        mira_pipecat,
-        "_log_pipecat_event",
+        diagnostics,
+        "log_event",
         lambda event, **fields: events.append((event, fields)),
     )
     processor = MiraTranscriptionQualityProcessor("test-session")
@@ -303,8 +342,10 @@ async def test_low_confidence_transcript_is_replaced_and_never_forwarded_as_lear
     assert processor.finish_turn() == {
         "segments": 1,
         "mean_confidence": 0.2,
-        "uncertain": True,
+        "unsure_segments": 0,
+        "dropped_segments": 1,
     }
+    assert learner_turn_text(frame.text).unclear is True
 
 
 @pytest.mark.asyncio
@@ -416,7 +457,7 @@ async def test_pedagogy_processor_does_not_turn_miras_spoken_correction_into_a_b
 
 @pytest.mark.asyncio
 async def test_mira_edge_tts_matches_replay_settings_and_downmixes_to_mono(monkeypatch):
-    from app.services import mira_pipecat
+    from app.services.live.pipecat import tts_edge as mira_pipecat
 
     received = {}
 
@@ -470,9 +511,8 @@ async def test_mira_edge_tts_synthesis():
 
 
 @pytest.mark.asyncio
-async def test_pipecat_config_endpoint(client, monkeypatch):
+async def test_pipecat_config_endpoint(client, monkeypatch, learner_openrouter_key):
     client.base_url = "http://localhost"
-    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-key")
     monkeypatch.setattr(settings, "DEEPGRAM_API_KEY", "test-key")
     resp = await client.get("/api/mira/live/config")
     assert resp.status_code == 200
@@ -501,9 +541,8 @@ async def test_sentence_events_do_not_restart_audio_or_duplicate_transcripts():
 
 
 @pytest.mark.asyncio
-async def test_pipecat_requires_both_provider_keys(client, monkeypatch):
+async def test_pipecat_requires_both_provider_keys(client, monkeypatch, learner_openrouter_key):
     client.base_url = "http://localhost"
-    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-key")
     monkeypatch.setattr(settings, "DEEPGRAM_API_KEY", "")
     response = await client.get("/api/mira/live/config")
     assert response.json()["pipecat_configured"] is False
@@ -573,7 +612,7 @@ def test_deepgram_recognizer_receives_topic_vocabulary():
 async def test_edge_does_not_announce_audio_before_provider_returns(monkeypatch):
     import asyncio
 
-    from app.services import mira_pipecat
+    from app.services.live.pipecat import tts_edge as mira_pipecat
 
     started = asyncio.Event()
     release = asyncio.Event()
@@ -610,7 +649,7 @@ async def test_delayed_edge_audio_keeps_one_context_until_both_sentences_finish(
     from pipecat.pipeline.task import PipelineTask
     from pipecat.processors.frame_processor import FrameProcessor
 
-    from app.services import mira_pipecat
+    from app.services.live.pipecat import tts_edge as mira_pipecat
 
     class DelayedCommunicate:
         def __init__(self, *args, **kwargs):
@@ -651,7 +690,7 @@ async def test_delayed_edge_audio_keeps_one_context_until_both_sentences_finish(
 
 
 @pytest.mark.asyncio
-async def test_high_median_confidence_does_not_hide_an_uncertain_content_word():
+async def test_uncertain_content_word_is_marked_unsure_not_dropped():
     processor = MiraTranscriptionQualityProcessor("word-confidence-test")
     forwarded = []
 
@@ -665,8 +704,11 @@ async def test_high_median_confidence_does_not_hide_an_uncertain_content_word():
     frame = TranscriptionFrame(text="Alle Menschen sind eingeladen worden.", user_id="user", timestamp="",
         result={"channel": {"alternatives": [{"confidence": 0.99, "words": words}]}})
     await processor.process_frame(frame, FrameDirection.DOWNSTREAM)
-    assert frame.text == TRANSCRIPTION_RETRY_MARKER
-    assert processor.finish_turn()["uncertain"] is True
+    assert frame.text == f"{UNSURE_START}Alle Menschen sind eingeladen worden.{UNSURE_END}"
+    assert processor.finish_turn()["unsure_segments"] == 1
+    turn = learner_turn_text(frame.text)
+    assert turn.text == "Alle Menschen sind eingeladen worden."
+    assert turn.partly_unsure and not turn.unclear
 
 
 @pytest.mark.asyncio
@@ -685,19 +727,55 @@ async def test_accented_but_clear_sentence_is_forwarded_instead_of_retry():
         result={"channel": {"alternatives": [{"confidence": 0.853, "words": words}]}})
     await processor.process_frame(frame, FrameDirection.DOWNSTREAM)
     assert frame.text == "Ich habe heute gearbeitet."
-    assert processor.finish_turn()["uncertain"] is False
+    assert processor.finish_turn()["unsure_segments"] == 0
+    assert learner_turn_text(frame.text).partly_unsure is False
+
+
+@pytest.mark.asyncio
+async def test_one_unclear_segment_keeps_the_rest_of_a_long_answer():
+    # Shape of a real 52-second B1 answer: 13 segments, one at 0.46.
+    processor = MiraTranscriptionQualityProcessor("long-answer-test")
+
+    async def push(frame, direction):
+        pass
+
+    processor.push_frame = push
+    texts = []
+    for index in range(13):
+        confidence = 0.46 if index == 6 else 0.95
+        frame = TranscriptionFrame(text=f"Satz {index}.", user_id="user", timestamp="",
+            result={"channel": {"alternatives": [{"confidence": confidence}]}})
+        await processor.process_frame(frame, FrameDirection.DOWNSTREAM)
+        texts.append(frame.text)
+    turn = learner_turn_text(" ".join(texts))
+    assert turn.unclear is False
+    assert turn.partly_unsure is True
+    assert turn.text == " ".join(f"Satz {index}." for index in range(13))
+    quality = processor.finish_turn()
+    assert (quality["unsure_segments"], quality["dropped_segments"]) == (1, 0)
+
+
+def test_noise_inside_a_turn_is_dropped_but_the_turn_is_kept():
+    turn = learner_turn_text(f"Ich fahre {TRANSCRIPTION_RETRY_MARKER} nach Berlin.")
+    assert turn.text == "Ich fahre nach Berlin."
+    assert turn.partly_unsure and not turn.unclear
+    assert learner_turn_text(f"{TRANSCRIPTION_RETRY_MARKER} {TRANSCRIPTION_RETRY_MARKER}").unclear
 
 
 def test_pause_timeouts_leave_learners_time_to_finish_a_sentence():
     assert USER_SPEECH_TIMEOUTS["balanced"] >= 1.2
     assert USER_SPEECH_TIMEOUTS["quick"] < USER_SPEECH_TIMEOUTS["balanced"] < USER_SPEECH_TIMEOUTS["patient"]
+    # A short hesitation must not end the Deepgram segment (VAD stop finalizes it).
+    stop_secs = silero_vad().params.stop_secs
+    assert stop_secs >= 0.5
+    assert stop_secs + USER_SPEECH_TIMEOUTS["patient"] >= 3.0
 
 
 @pytest.mark.asyncio
 async def test_partial_noise_does_not_interrupt_but_short_final_answer_does(monkeypatch):
     from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
 
-    from app.services.mira_pipecat import MiraTranscriptionTurnStartStrategy
+    from app.services.live.pipecat.stt import MiraTranscriptionTurnStartStrategy
 
     strategy = MiraTranscriptionTurnStartStrategy()
     starts = []
@@ -716,7 +794,7 @@ async def test_partial_noise_does_not_interrupt_but_short_final_answer_does(monk
 def test_output_gain_raises_quiet_aura_speech_without_hard_clipping():
     import numpy as np
 
-    from app.services.mira_pipecat import AURA2_OUTPUT_GAIN, apply_output_gain
+    from app.services.live.pipecat.tts import AURA2_OUTPUT_GAIN, apply_output_gain
 
     quiet = (np.sin(np.linspace(0, 40, 2400)) * 0.05 * 32767).astype(np.int16)
     loud = (np.sin(np.linspace(0, 40, 2400)) * 0.48 * 32767).astype(np.int16)
@@ -728,9 +806,9 @@ def test_output_gain_raises_quiet_aura_speech_without_hard_clipping():
 
 
 def test_selected_voice_chooses_matching_live_tts_provider(monkeypatch):
-    from app.services.mira_pipecat import MiraOutputGainProcessor, create_mira_tts
+    from app.services.live.pipecat.tts import MiraOutputGainProcessor, create_mira_tts
 
-    monkeypatch.setattr("app.services.mira_pipecat.settings.DEEPGRAM_API_KEY", "test-key")
+    monkeypatch.setattr("app.core.config.settings.DEEPGRAM_API_KEY", "test-key")
     aura = create_mira_tts(voice="aura-2-viktoria-de", session_id="voice-test")
     assert isinstance(aura[0], MiraDeepgramTTSService)
     assert aura[0]._settings.voice == "aura-2-viktoria-de"
@@ -738,3 +816,188 @@ def test_selected_voice_chooses_matching_live_tts_provider(monkeypatch):
 
     edge = create_mira_tts(voice="de-DE-KatjaNeural", session_id="voice-test", volume="+25%")
     assert len(edge) == 1 and isinstance(edge[0], MiraEdgeTTSService)
+
+
+@pytest.mark.asyncio
+async def test_live_reply_is_retried_once_when_the_model_cannot_switch_off_reasoning(monkeypatch):
+    """openrouter/auto picked a reasoning-only model: the call must not die (400 → ErrorFrame)."""
+    import httpx
+    from openai import BadRequestError
+    from pipecat.services.openai.base_llm import BaseOpenAILLMService
+
+    from app.services.live.pipecat.components import mira_llm
+
+    llm = mira_llm("sk-or-v1-learner-key", max_tokens=250)
+    sent = []
+
+    async def fake_completions(self, context):
+        params = self.build_chat_completion_params({"messages": []})
+        sent.append(params)
+        if len(sent) == 1:
+            response = httpx.Response(400, request=httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions"))
+            raise BadRequestError("Reasoning is mandatory for this endpoint and cannot be disabled.", response=response, body=None)
+        return "stream"
+
+    monkeypatch.setattr(BaseOpenAILLMService, "get_chat_completions", fake_completions)
+    assert await llm.get_chat_completions(None) == "stream"
+    assert sent[0]["extra_body"]["reasoning"] == {"enabled": False}
+    assert sent[1]["extra_body"]["reasoning"] == {"effort": "low", "exclude": True}
+    assert sent[1]["max_tokens"] == 1500
+    assert llm.build_chat_completion_params({"messages": []})["extra_body"]["reasoning"] == {"enabled": False}
+
+
+class _ClosingWebSocket:
+    """A browser socket that hangs up: like Starlette, sending then raises a disconnect."""
+
+    def __init__(self) -> None:
+        from starlette.websockets import WebSocketState
+
+        self.client_state = WebSocketState.CONNECTED
+        self.application_state = WebSocketState.CONNECTED
+        self.sent: list[dict] = []
+        self.closed = False
+
+    async def send_json(self, event: dict) -> None:
+        from fastapi import WebSocketDisconnect
+
+        if self.closed:
+            raise WebSocketDisconnect(code=1006)
+        self.sent.append(event)
+
+
+def _pipecat_call(websocket, on_transcript=None):
+    from app.services.live.pipecat.session import PipecatCall, PipecatCallOptions
+
+    options = PipecatCallOptions(
+        instructions="Sei Mira.", scenario_id="free_conversation", user_id="learner",
+        sample_rate=16000, pace="patient", exam_mode="partner", exam_teil=2,
+        exam_topic="Freizeit", exam_level="B1", learner_name="Sahil", exam_stage=None,
+        exam_stage_elapsed=0.0, who_starts="user", resume_session=False,
+        conversation_history=None, initial_turn_id=0, tts_voice="de-DE-KatjaNeural",
+        tts_rate="+0%", tts_volume="+0%", tts_pitch="+0Hz",
+    )
+    return PipecatCall(websocket, "hangup-test", options, None, on_transcript, None)
+
+
+@pytest.mark.asyncio
+async def test_learner_turn_finishing_after_hang_up_is_saved_without_crashing():
+    """'Prüfung beenden' mid-sentence: the last turn ends after the socket closed."""
+    websocket = _ClosingWebSocket()
+    saved: list[tuple[str, str]] = []
+
+    async def on_transcript(role: str, text: str) -> None:
+        saved.append((role, text))
+
+    call = _pipecat_call(websocket, on_transcript)
+    await call.send({"type": "pong"})
+    websocket.closed = True  # The browser hung up; Starlette has not noticed yet.
+
+    message = SimpleNamespace(content="Ich gehe am Wochenende gern ins Kino.")
+    await call._learner_turn_stopped(None, None, message)
+
+    assert saved == [("user", "Ich gehe am Wochenende gern ins Kino.")]
+    assert websocket.sent == [{"type": "pong"}]
+
+    from starlette.websockets import WebSocketState
+
+    websocket.closed = False
+    websocket.application_state = WebSocketState.DISCONNECTED
+    await call.send({"type": "pong"})
+    assert websocket.sent == [{"type": "pong"}]
+
+
+@pytest.mark.asyncio
+async def test_serializer_passes_the_round_end_request_on():
+    serializer = MiraWebsocketFrameSerializer(sample_rate=16000)
+    requests: list[str] = []
+    serializer.on_finish = lambda: requests.append("finish")
+    assert await serializer.deserialize(json.dumps({"type": "finish"})) is None
+    assert requests == ["finish"]
+
+
+@pytest.mark.asyncio
+async def test_turn_stop_strategy_skips_the_pause_when_the_round_ends():
+    import asyncio
+
+    from pipecat.frames.frames import VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
+    from pipecat.utils.asyncio.task_manager import TaskManager
+
+    from app.services.live.pipecat.round_end import MiraTurnStopStrategy
+
+    strategy = MiraTurnStopStrategy(user_speech_timeout=USER_SPEECH_TIMEOUTS["patient"])
+    task_manager = TaskManager(loop=asyncio.get_running_loop())
+    await strategy.setup(SimpleNamespace(task_manager=task_manager))
+    stopped = asyncio.Event()
+
+    async def on_stopped(_strategy, _params):
+        stopped.set()
+
+    strategy.add_event_handler("on_user_turn_stopped", on_stopped)
+    await strategy.handle_user_turn_started()
+    await strategy.process_frame(VADUserStartedSpeakingFrame())
+    await strategy.process_frame(TranscriptionFrame("Ich gehe gern ins Kino.", "learner", "now", finalized=True))
+    await strategy.process_frame(VADUserStoppedSpeakingFrame(stop_secs=0.6))
+    assert not stopped.is_set()
+
+    await strategy.end_turn_without_pause()
+    await asyncio.wait_for(stopped.wait(), 0.5)  # instead of the patient 2.4 s
+    await strategy.cleanup()
+
+
+@pytest.mark.asyncio
+async def test_ending_the_round_saves_the_last_sentence_before_round_finished(monkeypatch):
+    """The browser ended the round mid-sentence: the turn is saved and sent, Mira stays quiet,
+    and only then does round_finished let the browser close the socket."""
+    import asyncio
+
+    from pipecat.frames.frames import LLMContextFrame
+    from pipecat.processors.aggregators.llm_context import LLMContext
+
+    from app.services.live.pipecat import round_end
+
+    monkeypatch.setattr(round_end, "FINISH_GRACE_SECS", 0.01)
+    websocket = _ClosingWebSocket()
+    saved: list[tuple[str, str]] = []
+
+    async def on_transcript(role: str, text: str) -> None:
+        saved.append((role, text))
+
+    call = _pipecat_call(websocket, on_transcript)
+    pushed = []
+
+    async def push_frame(frame, direction=FrameDirection.DOWNSTREAM):
+        pushed.append(frame)
+
+    call.round_end.push_frame = push_frame
+    await call._learner_turn_started(None, None)
+
+    call.serializer.on_finish()
+    await asyncio.sleep(0.05)
+    assert [e["type"] for e in websocket.sent] == ["user_speech_start"], "waits for the open turn"
+
+    message = SimpleNamespace(content="Ich lerne seit zwei Jahren Deutsch.")
+    await call._learner_turn_stopped(None, None, message)
+    await asyncio.wait_for(call.round_end._task, 1)
+
+    assert saved == [("user", "Ich lerne seit zwei Jahren Deutsch.")]
+    stop, finished = websocket.sent[1], websocket.sent[2]
+    assert stop["type"] == "user_speech_stop" and stop["response_expected"] is False
+    assert finished == {"type": "round_finished", "turn_id": 1, "complete": True}
+
+    await call.round_end.process_frame(LLMContextFrame(LLMContext()), FrameDirection.DOWNSTREAM)
+    assert not any(isinstance(frame, LLMContextFrame) for frame in pushed), "Mira does not answer"
+
+
+@pytest.mark.asyncio
+async def test_ending_a_silent_round_reports_back_after_the_grace_time(monkeypatch):
+    import asyncio
+
+    from app.services.live.pipecat import round_end
+
+    monkeypatch.setattr(round_end, "FINISH_GRACE_SECS", 0.01)
+    websocket = _ClosingWebSocket()
+    call = _pipecat_call(websocket)
+    call.serializer.on_finish()
+    call.serializer.on_finish()  # a second click changes nothing
+    await asyncio.wait_for(call.round_end._task, 1)
+    assert websocket.sent == [{"type": "round_finished", "turn_id": 0, "complete": True}]

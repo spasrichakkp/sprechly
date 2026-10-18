@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import vm from 'node:vm';
 
-const source = await readFile(new URL('../frontend/js/whiteboard.js', import.meta.url), 'utf8');
+// The board module registers itself on window and reads card heights from document.
 const sandbox = {
   window: {},
   document: {
@@ -13,13 +11,12 @@ const sandbox = {
     }
   }
 };
-vm.runInNewContext(
-  `${source}\nglobalThis.whiteboardHelpers = { findChangedSentenceTokens, identifyVerbFrame, buildLearnerCorrectionMarkup, locateFragment };`,
-  sandbox
-);
+globalThis.window = sandbox.window;
+globalThis.document = sandbox.document;
 
-const { findChangedSentenceTokens, identifyVerbFrame, buildLearnerCorrectionMarkup, locateFragment } = sandbox.whiteboardHelpers;
-const MiraWhiteboard = sandbox.window.MiraWhiteboard;
+const { findChangedSentenceTokens, identifyVerbFrame } = await import('../frontend/js/whiteboard/sentence-analysis.js');
+const { buildLearnerCorrectionMarkup, locateFragment } = await import('../frontend/js/whiteboard/correction-markup.js');
+const { MiraWhiteboard } = await import('../frontend/js/whiteboard.js');
 
 test('correction comparison highlights the whole reordered phrase', () => {
   const changed = findChangedSentenceTokens(

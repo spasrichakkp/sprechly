@@ -1375,3 +1375,35 @@
 }
 
 .practice-session-unsynced { color: #b45309; font-weight: 600; }
+
+/* While the round's report is being prepared (and if it fails). */
+.exam-eval-status {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-panel);
+  color: var(--m-text);
+  animation: slideUp 0.3s ease;
+}
+.exam-eval-status > div { flex: 1 1 220px; min-width: 0; }
+.exam-eval-status strong { display: block; font-size: 1rem; }
+.exam-eval-status p { margin: 4px 0 0; color: var(--m-muted); font-size: 0.9rem; }
+.exam-eval-status.is-error { border-color: color-mix(in srgb, var(--m-red) 55%, var(--m-line)); }
+.exam-eval-spinner {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 3px solid var(--m-line);
+  border-top-color: var(--m-brand);
+  border-radius: 50%;
+  animation: exam-eval-spin 0.8s linear infinite;
+}
+@keyframes exam-eval-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .exam-eval-status { animation: none; }
+  .exam-eval-spinner { animation-duration: 2.4s; }
+}

@@ -15,7 +15,7 @@ async def test_list_scenarios_includes_curated(client):
     assert "tech_standup" in ids
 
 
-from app.services.mira_service import mira_service
+from app.services.tutor.service import mira_service
 
 
 @pytest.mark.asyncio

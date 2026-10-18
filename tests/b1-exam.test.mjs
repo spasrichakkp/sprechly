@@ -114,7 +114,10 @@ test('Training time expiry mutes immediately, drains the final transcript, then 
   exam.stopExam = () => { stopped = true; };
   exam.evaluateExam = options => { evaluationOptions = options; };
 
+  exam.socket = new WebSocket('');
+  exam.connected = true;
   exam.handleTimeExpired();
+  assert.deepEqual(JSON.parse(exam.socket.sent.at(-1)), { type: 'finish' });
 
   assert.equal(stopped, false);
   assert.equal(exam.timerClosingInput, true);
@@ -326,6 +329,33 @@ test('B1 practice rounds are saved separately and reconnect context excludes ear
   }
 });
 
+test('a B1 round where the learner never spoke is not saved or listed', async () => {
+  const { exam } = createExamFixture();
+  const requests = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push([String(url), options.method || 'GET']);
+    return { ok: true, json: async () => ({ revision: 1, round_number: 1 }) };
+  };
+  try {
+    exam.createPracticeSession();
+    const session = exam.currentSession;
+    session.turns.push({ role: 'teacher', content: 'Hallo! Wie heißt du?' });
+    session.status = 'ended';
+    session.revision = 2;
+    assert.equal(await exam.syncSession(session), true);
+    assert.deepEqual(requests.filter(([, method]) => method === 'PUT'), []);
+    assert.equal(exam.practiceRoundCount, 0);
+
+    session.turns.push({ role: 'user', content: 'Ich heiße Sahil.' });
+    await exam.syncSession(session);
+    assert.equal(requests.filter(([, method]) => method === 'PUT').length, 1);
+    assert.equal(exam.practiceRoundCount, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test('B1 legacy transcript is kept as history while the live panel starts empty', () => {
   const previousStorage = globalThis.localStorage;
   const data = new Map([['mira_b1_exam_transcripts', JSON.stringify({
@@ -344,8 +374,10 @@ test('B1 legacy transcript is kept as history while the live panel starts empty'
     assert.deepEqual(exam.getVisibleTranscript(), []);
 
     exam.createPracticeSession();
+    // A round counts once the learner has said something in it.
+    assert.equal(exam.practiceRoundCount, 0);
+    exam.currentSession.turns.push({ role: 'user', content: 'Ich heiße Sahil.' });
     assert.equal(exam.practiceRoundCount, 1);
-    assert.deepEqual(exam.getVisibleTranscript(), []);
     assert.equal(exam.practiceSessions[0].turns[0].content, 'Alter gespeicherter Satz.');
   } finally {
     if (previousStorage === undefined) delete globalThis.localStorage;
@@ -501,6 +533,20 @@ test('B1 holds microphone input until Mira’s opening audio has finished',()=>{
   assert.equal(timerStarted,1);
   exam.captureFrame({pcm,rms:0.2});
   assert.deepEqual([...new Int16Array(exam.socket.sent[1])],[25,50]);
+});
+test('every round starts its timer after Mira’s opening, not only the first one',()=>{
+  const exam=fixture();
+  for (const teil of [1,2,3]) {
+    exam.switchTeil(teil);
+    exam.isExamRunning=true;exam.awaitingOpening=true;exam.timerRemaining=exam.timerTotal;
+    exam.outputDone=true;exam.audioSources.clear();exam.finishPlayback();
+    assert.notEqual(exam.timerInterval,null,`Teil ${teil} timer did not start`);
+    exam.stopExam();
+    assert.equal(exam.timerInterval,null);
+  }
+  exam.isExamRunning=true;exam.startTimer();exam.handleTimeExpired();
+  assert.equal(exam.timerInterval,null);
+  exam.stopExam();
 });
 test('B1 streams silence and muted zero frames; server events own turns',()=>{
   const exam=fixture();exam.socket=new WebSocket('');exam.connected=true;
@@ -683,7 +729,10 @@ test('Partner mode time expiry drains the final turn and automatically publishes
   exam.stopExam = () => { stopped = true; };
   exam.evaluateExam = options => { evaluatedOptions = options; };
 
+  exam.socket = new WebSocket('');
+  exam.connected = true;
   exam.handleTimeExpired();
+  assert.deepEqual(JSON.parse(exam.socket.sent.at(-1)), { type: 'finish' });
 
   assert.equal(stopped, false);
   assert.equal(exam.timerClosingInput, true);
@@ -833,4 +882,242 @@ test('B1 failed saves are marked local-only and retried instead of being dropped
     globalThis.fetch = nativeFetch;
     globalThis.setTimeout = nativeSetTimeout;
   }
+});
+
+test('A server-ended practice round stops instead of reconnecting', async () => {
+  const { exam } = createExamFixture();
+  await exam.init();
+  let stopped = false;
+  exam.stopExam = () => { stopped = true; };
+  exam.handlePipecatSocketFailure = () => { throw Error('A server-ended round must not reconnect'); };
+
+  exam.handleLiveEvent({ type: 'session_idle_warning', seconds_left: 30 });
+  assert.match(exam.examStatusLabel.textContent, /Bist du noch da\? .* 30 Sekunden/);
+
+  exam.handleLiveEvent({ type: 'session_ended', reason: 'max_duration', message: 'Höchstdauer erreicht.' });
+  assert.equal(stopped, true);
+  assert.equal(exam.examStatusLabel.textContent, 'Höchstdauer erreicht.');
+});
+
+test('A finished round puts its mistakes on the Tafel once and marks the sentences', async () => {
+  const { exam, app } = createExamFixture();
+  await exam.init();
+  const requests = [];
+  const handled = [];
+  const toasts = [];
+  app.tafelCorrections = new Map();
+  app.handleLearnerCorrection = (correction, options) => { handled.push(options); app.tafelCorrections.set(correction.id, correction); };
+  app.showTafelToast = (corrections, options) => toasts.push(options.title);
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) });
+    return { ok: true, json: async () => ({ corrections: [
+      { id: 'learner-correction-b1-r1-1-0', turn_index: 1, fixes: [{ wrong: 'gehen', right: 'gehe' }, { wrong: 'mein', right: 'meinem' }] },
+    ] }) };
+  };
+  try {
+    const session = {
+      id: 'r1', teil: 1, mode: 'partner', turns: [
+        { role: 'user', content: 'Ich gehen mit mein Freund.', turn_index: 1 },
+        { role: 'teacher', content: 'Schön!', turn_index: 2 },
+        { role: 'user', content: 'Wir üben zusammen.', turn_index: 3, coached: true },
+      ],
+    };
+    exam.currentSession = session;
+    exam.practiceSessions = [session];
+    exam.transcriptBox = { innerHTML: '', querySelectorAll: () => [], scrollTop: 0, scrollHeight: 0 };
+
+    await exam.requestTafelCorrections(session);
+    await exam.requestTafelCorrections(session); // a second end of the same round asks nothing
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, '/api/mira/exam/sessions/r1/tafel-corrections');
+    assert.deepEqual(requests[0].body.turns, [{ turn_index: 1, content: 'Ich gehen mit mein Freund.' }]);
+    assert.deepEqual(session.tafelMarks, { 1: ['learner-correction-b1-r1-1-0'] });
+    assert.equal(handled[0].notify, false);
+    assert.deepEqual(toasts, ['Runde beendet · 2 Fehler an der Tafel']);
+    assert.match(exam.transcriptBox.innerHTML, /class="tafel-mark" data-tafel-id="learner-correction-b1-r1-1-0"/);
+    assert.match(exam.transcriptBox.innerHTML, /2 Fehler in diesem Beitrag · an der Tafel ansehen/);
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+});
+
+test('switching to B2 loads the B2 tasks, renders their topic list and keeps rounds per level', async () => {
+  const requested = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    requested.push([String(url), options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
+    if (String(url).includes('/topics?level=B2')) {
+      return { ok: true, json: async () => ({
+        1: { duration_seconds: 240, short_title: 'Teil 1: Präsentation', select_label: 'Präsentationsthema auswählen:',
+          point_label: 'Folie', topics: [{ id: 'b2_homeoffice', title: 'Homeoffice – Arbeitsmodell der Zukunft?', subpoints: ['Einleitung'] }] },
+        2: { duration_seconds: 300, topics: [{ id: 'b2_tempolimit', title: 'Tempolimit?', subpoints: ['Dafür'] }] },
+        3: { duration_seconds: 300, tasks: [{ id: 'b2_teamevent_budget', title: 'Teamevent', subpoints: ['Budget'] }] }
+      }) };
+    }
+    return previousFetch(url, options);
+  };
+  try {
+    const { exam } = createExamFixture();
+    await exam.init();
+    exam.practiceSessions.push({ id: 'old-b1', teil: 1, level: undefined, status: 'ended', turns: [{ role: 'user', content: 'Hallo' }] });
+
+    await exam.setLevel('B2');
+    assert.equal(exam.level, 'B2');
+    assert.ok(requested.some(([url]) => url.includes('/api/mira/exam/topics?level=B2')));
+    assert.equal(exam.timerTotal, 240);
+    assert.equal(exam.getCurrentTopicTitle(), 'Homeoffice – Arbeitsmodell der Zukunft?');
+    assert.match(exam.taskSheetContainer.innerHTML, /Präsentationsthema auswählen/);
+    assert.match(exam.taskSheetContainer.innerHTML, /telc-orientiert B2 · Teil 1/);
+    assert.equal(exam.practiceRoundCount, 0); // the B1 round is not counted at B2
+
+    const session = exam.createPracticeSession();
+    assert.equal(session.level, 'B2');
+    assert.match(session.id, /^b2-/);
+    session.turns.push({ role: 'user', content: 'In meiner Präsentation geht es um Homeoffice.' });
+    assert.equal(exam.serializeSessionForServer(session).level, 'B2');
+    assert.equal(exam.practiceRoundCount, 1);
+
+    await exam.setLevel('B1');
+    assert.equal(exam.practiceRoundCount, 1); // only the old B1 round
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('B2 feedback lists every B2 skill with the learner quote, escaped, and hides it for offline reports', async () => {
+  const { exam } = createExamFixture();
+  await exam.init();
+  const base = { teil: 2, topic_title: 'Vier-Tage-Woche', total_score: 48, percentage: 64,
+    grade_label: 'Gute Grundlage', criteria_scores: [], strengths: [], corrections: [], line_by_line: [],
+    exam_level: 'B2' };
+  exam.renderScorecard({ ...base, level_skills: [
+    { skill: 'Zweiteilige Konnektoren', area: 'grammar', status: 'used_correctly',
+      evidence_quote: 'zwar <b>gut</b>, aber teuer', turn_index: 2, note: 'Gut verbunden.' },
+    { skill: 'Relativsätze (auch mit Präposition)', area: 'grammar', status: 'used_with_errors',
+      evidence_quote: 'in dem ich arbeite', turn_index: 6, note: "'Firma' ist feminin: in der." },
+    { skill: 'Strukturierte Argumentation', area: 'discourse', status: 'not_shown', evidence_quote: null, note: '' },
+  ] });
+  const html = exam.scorecardContainer.innerHTML;
+  assert.match(html, /Deine B2-Strukturen in dieser Runde/);
+  assert.match(html, /1 von 3 sicher/);
+  assert.match(html, /Sicher verwendet[\s\S]*zwar &lt;b&gt;gut&lt;\/b&gt;, aber teuer[\s\S]*Beitrag 2/);
+  assert.match(html, /Mit Fehlern[\s\S]*in dem ich arbeite/);
+  assert.match(html, /Gesprächsführung[\s\S]*Noch nicht gezeigt/);
+  assert.doesNotMatch(html, /<b>gut<\/b>/);
+
+  exam.renderScorecard({ ...base, assessment_source: 'limited', level_skills: [
+    { skill: 'Zweiteilige Konnektoren', area: 'grammar', status: 'used_correctly', evidence_quote: 'zwar', note: '' },
+  ] });
+  assert.doesNotMatch(exam.scorecardContainer.innerHTML, /B2-Strukturen/);
+});
+
+test('B2 Teil 1: held talk turns are kept without waiting for Mira, 1C closes the mic, done ends the round', async () => {
+  const { exam } = createExamFixture();
+  await exam.init();
+  exam.isExamRunning = true;
+  exam.connected = true;
+  exam.currentTurnId = 3;
+  exam.awaitingTurn = false;
+
+  exam.handleLiveEvent({ type: 'exam_stage', stage: 'talk', label: '1A · Deine Präsentation', seconds_left: 120 });
+  assert.equal(exam.stageBanner.hidden, false);
+  assert.equal(exam.stageClock.textContent, '2:00');
+  exam.handleLiveEvent({ type: 'user_speech_stop', turn_id: 3, text: 'Ein gutes Studium braucht Zeit.',
+    response_expected: false, reply_held: true });
+  assert.equal(exam.responseWatchdogTimer, null);
+  assert.equal(exam.activeTranscript.at(-1).content, 'Ein gutes Studium braucht Zeit.');
+  assert.match(exam.examStatusLabel.textContent, /Sprich weiter/);
+
+  exam.handleLiveEvent({ type: 'exam_stage', stage: 'partner', label: '1C', aspect: 'Stipendien' });
+  assert.equal(exam.partnerPresenting, true);
+  assert.match(exam.examStatusLabel.textContent, /Stipendien/);
+  exam.outputDone = true;
+  exam.audioSources = new Set();
+  exam.finishPlayback();
+  assert.equal(exam.partnerPresenting, false);
+
+  let finished = 0;
+  exam.finishPracticeSession = () => { finished += 1; };
+  exam.handleLiveEvent({ type: 'exam_stage', stage: 'done', label: 'Teil 1 beendet' });
+  exam.finishPlayback();
+  assert.equal(finished, 1);
+  clearInterval(exam.stageClockTimer);
+  clearTimeout(exam.stageDoneTimer);
+});
+test('a round does not start (and asks for the key) while the account has no OpenRouter key',async()=>{
+  const {exam,app}=createExamFixture();exam.bindDomElements();exam.ifRenderTranscript=()=>{};
+  app.hasOpenRouterKey=()=>false;
+  await exam.startExam();
+  assert.equal(exam.isExamRunning,false);
+  assert.match(exam.examStatusLabel.textContent,/OpenRouter-Schlüssel/);
+});
+
+test('Ending a round asks the server to finish the last sentence and evaluates it after round_finished', () => {
+  const exam = fixture();
+  exam.isExamRunning = true;
+  exam.createPracticeSession();
+  exam.socket = new WebSocket('');
+  exam.connected = true;
+  exam.handleLiveEvent({ type: 'user_speech_start', turn_id: 3 });
+  let evaluatedTurns = null;
+  exam.evaluateExam = async () => { evaluatedTurns = exam.currentSession.turns.map(t => t.content); };
+
+  exam.finishPracticeSession();
+
+  assert.deepEqual(JSON.parse(exam.socket.sent.at(-1)), { type: 'finish' });
+  assert.equal(exam.isExamRunning, true, 'the call stays open for the last sentence');
+  assert.equal(exam.timerClosingInput, true);
+  assert.equal(exam.btnStart.disabled, true);
+  assert.match(exam.scorecardContainer.innerHTML, /exam-eval-spinner/);
+  exam.finishPracticeSession();
+  assert.equal(exam.socket.sent.filter(m => m.includes('finish')).length, 1, 'a second click asks once');
+
+  exam.handleLiveEvent({ type: 'user_speech_stop', turn_id: 3, text: 'Ich lerne seit zwei Jahren Deutsch.', response_expected: false });
+  assert.equal(exam.isExamRunning, true, 'still open until the server confirms');
+  exam.handleLiveEvent({ type: 'round_finished', turn_id: 3, complete: true });
+
+  assert.equal(exam.isExamRunning, false);
+  assert.equal(exam.timerDrainTimeout, null);
+  assert.equal(exam.btnStart.disabled, false);
+  assert.deepEqual(evaluatedTurns, ['Ich lerne seit zwei Jahren Deutsch.']);
+});
+
+test('Without an open call, or when the server never confirms, the round still ends', () => {
+  const exam = fixture();
+  exam.isExamRunning = true;
+  exam.createPracticeSession();
+  exam.finishPracticeSession();
+  assert.equal(exam.isExamRunning, false, 'nothing to ask: ends at once');
+  assert.equal(exam.scorecardContainer.style.display, 'none', 'no loader without learner sentences');
+
+  exam.isExamRunning = true;
+  exam.socket = new WebSocket('');
+  exam.connected = true;
+  exam.finishPracticeSession();
+  assert.equal(exam.timerDrainPending, true);
+  clearTimeout(exam.timerDrainTimeout);
+  exam.completeDrain();
+  assert.equal(exam.isExamRunning, false);
+});
+
+test('The evaluation shows a loader while it runs and an inline retry when it fails', async () => {
+  const nativeFetch = globalThis.fetch;
+  const exam = fixture();
+  exam.createPracticeSession();
+  exam.currentSession.turns = [{ role: 'user', content: 'Ich wohne in Köln.', coached: false, edited: false }];
+  let seenWhileLoading = '';
+  globalThis.fetch = async () => {
+    seenWhileLoading = exam.scorecardContainer.innerHTML;
+    return { ok: false, json: async () => ({}) };
+  };
+  try {
+    await exam.evaluateExam();
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+  assert.match(seenWhileLoading, /Mira wertet deine Runde aus/);
+  assert.match(exam.scorecardContainer.innerHTML, /data-retry-evaluation/);
+  assert.equal(exam.btnEvaluate.disabled, false);
 });

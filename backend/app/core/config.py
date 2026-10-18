@@ -1,10 +1,12 @@
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
     DATABASE_URL: str
-    REDIS_URL: str = "redis://localhost:6379/0"
+    # Rate-limit counters (slowapi): in process by default, so a fresh install (also on
+    # Windows, which has no native Redis) needs no Redis; set redis://… to share them.
+    REDIS_URL: str = "memory://"
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     LLM_PROVIDER: str = "ollama"
@@ -24,16 +26,40 @@ class Settings(BaseSettings):
     ANTHROPIC_MAX_TOKENS: int = 8192
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_MODEL: str = "deepseek-chat"
-    OPENROUTER_API_KEY: str = ""
-    OPENROUTER_MODEL: str = "meta-llama/llama-3.3-70b-instruct"
+    # No OPENROUTER_API_KEY: every account saves its own key in Settings → Dein Konto
+    # (app.services.learner.api_keys). A leftover line in an old .env is ignored.
+    # Every OpenRouter call tries free models first, then MIRA_FALLBACK_MODEL (at most 3
+    # models in all: OpenRouter's limit). A feature setting left empty uses MIRA_FREE_MODELS;
+    # set one to a comma-separated list to give that feature its own models.
+    MIRA_FREE_MODELS: str = "nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-super-120b-a12b:free"
+    MIRA_FALLBACK_MODEL: str = "openrouter/auto"  # only when every free model fails or is rate-limited
+    # openrouter/auto stays in the cheapest band and never picks these (wildcards allowed).
+    MIRA_AUTO_ROUTER_COST_TIER: str = "low"
+    MIRA_AUTO_ROUTER_EXCLUDED: str = "anthropic/*,openai/*"
+    OPENROUTER_MODEL: str = ""  # typed replies (Einfach Reden)
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
-    MIRA_EXAM_MODEL: str = "openai/gpt-4.1"
-    MIRA_PIPECAT_MODEL: str = "openai/gpt-4o-mini"
+    MIRA_EXAM_MODEL: str = ""  # B1/B2 evaluation
+    MIRA_TAFEL_MODEL: str = ""  # learner corrections on the Tafel
+    MIRA_SATZMASCHINE_MODEL: str = ""  # Satzmaschine sentence analysis
+    # Modelltest (Sahil's choice, 2026-10-17): free models could not write trustworthy Sprachbausteine,
+    # so it runs on two cheap models (neither Anthropic nor OpenAI), about 2–5 cents per full paper.
+    MIRA_MOCK_EXAM_MODEL: str = "deepseek/deepseek-v4.1-flash"  # writes the telc Teile, rates Schreiben
+    MIRA_MOCK_EXAM_SOLVER_MODEL: str = "z-ai/glm-5.3-flash"  # solves each Teil blind to check its key
+    MIRA_PIPECAT_MODEL: str = ""  # Mira's replies in live calls
     MIRA_PIPECAT_TTS_VOICE: str = "aura-2-viktoria-de"
+    # Live calls end after this long without learner speech, and at this total length,
+    # so a forgotten tab cannot keep streaming (billed) microphone audio.
+    MIRA_CALL_IDLE_TIMEOUT_SECS: int = Field(default=180, ge=30)
+    MIRA_CALL_MAX_DURATION_SECS: int = Field(default=1800, ge=60)
     DEEPGRAM_API_KEY: str = ""
     LIVEKIT_URL: str = ""
     LIVEKIT_API_KEY: str = ""
     LIVEKIT_API_SECRET: str = ""
+    # Accounts (invite-only): login lasts this many days; new invites expire after INVITE_DEFAULT_DAYS.
+    AUTH_SESSION_DAYS: int = Field(default=30, ge=1, le=365)
+    INVITE_DEFAULT_DAYS: int = Field(default=14, ge=1, le=365)
+    # Address in invite links made on the command line (the app uses the address it was opened with).
+    PUBLIC_BASE_URL: str = "http://127.0.0.1:8000"
     RATE_LIMIT_ENABLED: bool = True
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
     LOG_LEVEL: str = "INFO"

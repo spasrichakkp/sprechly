@@ -11,6 +11,10 @@ async def test_mira_frontend_static_serving(client):
     assert "Sprechly • Live-Deutschtraining mit Mira" in res.text
     assert 'id="pane-conversation"' in res.text
     assert 'id="pane-b1-exam"' in res.text
+    assert 'id="pane-satzmaschine"' in res.text
+    assert 'data-tab="satzmaschine"' in res.text
+    assert 'id="pane-mock-exam"' in res.text
+    assert 'data-tab="mock-exam"' in res.text
     assert 'id="btn-live-start"' in res.text
     assert 'class="voice-presence' in res.text
     assert "avatar.js" not in res.text
@@ -21,7 +25,7 @@ async def test_mira_frontend_static_serving(client):
     assert 'src="/js/app.js"' in res.text
 
     # 2. Active stylesheets and voice-first orb styling
-    for css_path in ["/css/style.css", "/css/live.css", "/css/exam.css", "/css/redesign.css"]:
+    for css_path in ["/css/style.css", "/css/live.css", "/css/exam.css", "/css/redesign.css", "/css/satzmaschine.css", "/css/mock-exam.css", "/css/mock-exam-paper.css"]:
         res = await ac.get(css_path)
         assert res.status_code == 200, f"Failed to serve {css_path}"
         assert len(res.text) > 100
@@ -38,10 +42,16 @@ async def test_mira_frontend_static_serving(client):
         "/js/live-conversation.js",
         "/js/b1-exam.js",
         "/js/mic-helper.js",
+        "/js/satzmaschine.js",
+        "/js/satzmaschine/model.js",
+        "/js/mock-exam.js",
+        "/js/mock-exam/model.js",
     ]:
         res = await ac.get(js_path)
         assert res.status_code == 200, f"Failed to serve {js_path}"
         assert len(res.text) > 100
+        # ES modules load only with a JavaScript type (nosniff), whatever the OS registry says.
+        assert res.headers["content-type"].startswith("text/javascript"), js_path
 
     # 4. Shared static asset used by the active page
     res = await ac.get("/static/favicon.svg")

@@ -1,3 +1,4 @@
+from app.models.auth import AuthSession, Invite, InviteStatus, UserRole
 from app.models.chat_history import ChatHistory
 from app.models.competency import UserCompetency
 from app.models.conversation import Conversation
@@ -21,15 +22,28 @@ from app.models.mira import (
     MiraTeacherConfig,
     MiraWhiteboardItem,
 )
+from app.models.mock_exam import (
+    MockExamMode,
+    MockExamPaper,
+    MockExamSection,
+    MockExamSectionStatus,
+    MockExamStatus,
+    MockSection,
+)
 from app.models.progress import Progress
 from app.models.reading import ReadingAttempt, ReadingExercise
 from app.models.resource_native_help import ResourceNativeHelp
 from app.models.review import Review
+from app.models.satzmaschine import SatzAnalysis
 from app.models.study_plan import StudyPlan
 from app.models.user import User
 from app.models.user_language import UserLanguage
 
 __all__ = [
+    "AuthSession",
+    "Invite",
+    "InviteStatus",
+    "UserRole",
     "ChatHistory",
     "UserCompetency",
     "Conversation",
@@ -50,6 +64,7 @@ __all__ = [
     "ReadingExercise",
     "ResourceNativeHelp",
     "Review",
+    "SatzAnalysis",
     "StudyPlan",
     "User",
     "UserLanguage",
@@ -64,4 +79,10 @@ __all__ = [
     "MiraExamSessionStatus",
     "MiraMistakeEvidence",
     "MiraLearningEvidenceKind",
+    "MockExamMode",
+    "MockExamPaper",
+    "MockExamSection",
+    "MockExamSectionStatus",
+    "MockExamStatus",
+    "MockSection",
 ]
