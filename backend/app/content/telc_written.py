@@ -55,7 +55,8 @@ SECTIONS: Mapping[MockSection, Mapping[str, Any]] = freeze({
         "first": 11, "items": 10, "points": 2.5, "answers": LETTERS[:12] + "x",
         "instruction": "Lesen Sie die Situationen 11–20 und die Anzeigen a–l. Finden Sie für jede "
                        "Situation die passende Anzeige. Sie können jede Anzeige nur einmal benutzen. "
-                       "Für eine Situation gibt es keine passende Anzeige: markieren Sie dann x.",
+                       # No count: telc names none, and a paper may have one or two x situations.
+                       "Wenn zu einer Situation keine Anzeige passt, markieren Sie x.",
     },
     MockSection.SPRACHBAUSTEINE_1: {
         "title": "Sprachbausteine, Teil 1", "skill": "sprachbausteine", "focus": "Grammatik",

@@ -28,10 +28,12 @@ def gap_text(numbers: range, count: int = 150) -> str:
     return words(count) + " " + " ".join(f"[{n}] weiter" for n in numbers)
 
 
-def clip(n_words: int, speakers: tuple[tuple[str, str], ...] = (("Sprecherin", "female"),), turns: int = 1) -> dict:
+def clip(
+    n_words: int, speakers: tuple[tuple[str, str], ...] = (("Sprecherin", "female"),), turns: int = 1, title: str = "Text"
+) -> dict:
     per_line = n_words // turns
     lines = [speakers[i % len(speakers)] for i in range(turns)]
-    return {"title": "Text", "lines": [{"speaker": s, "voice": v, "text": words(per_line)} for s, v in lines]}
+    return {"title": title, "lines": [{"speaker": s, "voice": v, "text": words(per_line)} for s, v in lines]}
 
 
 def statements(answers: str) -> list[dict]:
@@ -66,7 +68,10 @@ VALID: dict[MockSection, dict] = {
         "words": [f"wort{c}" for c in L],
         "gaps": [{"answer": c, "explanation": ""} for c in "jihgfedcba"],
     },
-    MockSection.HOEREN_1: {"clips": [clip(60) for _ in range(5)], "statements": statements("rfrfr")},
+    MockSection.HOEREN_1: {
+        "clips": [clip(60, title="Plastikverbot im Supermarkt"), *(clip(60) for _ in range(4))],
+        "statements": statements("rfrfr"),
+    },
     MockSection.HOEREN_2: {
         "clips": [clip(650, (("Moderatorin", "female"), ("Herr Weber", "male")), turns=20)],
         "statements": statements("rfrfrfrfrf"),
