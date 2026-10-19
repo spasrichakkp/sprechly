@@ -204,3 +204,10 @@ def test_generation_prompts_carry_the_audit_rules(section, phrases):
 
 def test_schreiben_prompt_no_longer_suggests_a_meta_leitpunkt():
     assert "Grund für Ihr Schreiben" not in prompt_for(MockSection.SCHREIBEN)
+
+
+def test_b2_schreiben_prompt_asks_for_two_e_mails_with_instruction_leitpunkte():
+    prompt = generation_prompt(MockSection.SCHREIBEN, ExamLevel.B2, "Konsum", "en", 0, date(2026, 10, 17))
+    assert "task A asks for information, task B is a complaint" in prompt
+    assert "'Beschreiben Sie, …'" in prompt and "the learner will treat three of them" in prompt
+    assert "consistent with the stimulus" in prompt and "Ratenzahlung" not in prompt  # the B1 example stays B1

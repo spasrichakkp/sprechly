@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.content.telc_written import GENERATION, LETTERS, item_numbers
+from app.content.telc_written import GENERATION, LETTERS, WRITING_FORM, item_numbers
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
 from app.schemas.mock_exam import (
@@ -96,6 +96,7 @@ def public_content(
     if isinstance(content, SchreibenContent):
         return {
             "min_words": GENERATION[level][MockSection.SCHREIBEN]["min_words"],
+            **WRITING_FORM[level],  # form (letter/email), leitpunkte_rule, frame
             "tasks": [
                 {"letter": TASK_LETTERS[i], **task.model_dump()} for i, task in enumerate(content.tasks)
             ],

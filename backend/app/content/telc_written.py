@@ -21,10 +21,13 @@ WRITTEN_PASS_SCORE = 135  # 60 %
 WRITING_MAX_SCORE = 45
 WRITING_GRADE_POINTS = freeze({"A": 5, "B": 3, "C": 1, "D": 0})
 WRITING_CRITERION_FACTOR = 3  # three criteria × 5 points × 3 = 45
-# B1 rating scheme: criterion I follows how many Leitpunkte are treated adequately in content
-# (4 → A, 3 → B, 2 → C, at most 1 → D); D in criterion I or III makes the whole letter 0.
-WRITING_LEITPUNKTE_GRADES = freeze({4: "A", 3: "B", 2: "C"})
-WRITING_ZERO_CRITERIA = ("leitpunkte", "formale_richtigkeit")
+# Criterion I follows how many Leitpunkte are treated adequately in content. B1: all four are
+# asked for (4 → A, 3 → B, 2 → C, at most 1 → D). B2: three are asked for, and one aspect of the
+# learner's own choice that fits the situation may stand in for one (3 → A, 2 → B, 1 → C, 0 → D).
+WRITING_LEITPUNKTE_GRADES = freeze({ExamLevel.B1: {4: "A", 3: "B", 2: "C"}, ExamLevel.B2: {3: "A", 2: "B", 1: "C"}})
+# D in these criteria scores the whole text 0. B1: I or III. B2 (telc "Tipps zur Prüfungsvorbereitung
+# B2", 2020): none; I = D still rates II and III, and only an off-topic text gets D everywhere.
+WRITING_ZERO_CRITERIA = freeze({ExamLevel.B1: ("leitpunkte", "formale_richtigkeit"), ExamLevel.B2: ()})
 # B1 bonus: +1 each for above-average linguistic variety and scope, never with full points or
 # with any criterion C or D. telc does not say what happens above 15 raw points; the cap keeps
 # the Schriftlicher Ausdruck at its 45 points, so the paper still adds up to 225.
@@ -111,9 +114,11 @@ SECTIONS: Mapping[MockSection, Mapping[str, Any]] = freeze({
                   "ein. Bringen Sie die Punkte in eine sinnvolle Reihenfolge. Beginnen Sie mit Datum "
                   "und Anrede, schreiben Sie eine passende Einleitung und beenden Sie den Text mit "
                   "einem passenden Schluss und Gruß.",
-            "B2": "Wählen Sie eine der beiden Aufgaben (A oder B) und schreiben Sie einen Brief "
-                  "(mindestens 150 Wörter). Gehen Sie auf alle Leitpunkte ein und achten Sie auf "
-                  "eine passende Einleitung, Reihenfolge und einen passenden Schluss.",
+            # A semi-formal e-mail: three of the four Leitpunkte (or two and an own aspect), Betreff.
+            "B2": "Wählen Sie Aufgabe A oder B und schreiben Sie eine halbformelle E-Mail von mindestens "
+                  "150 Wörtern. Bearbeiten Sie drei der vier Leitpunkte oder zwei Leitpunkte und einen "
+                  "weiteren passenden Aspekt Ihrer Wahl. Ordnen Sie die Punkte sinnvoll und denken Sie an "
+                  "Betreff, Anrede, Einleitung und Schluss.",
         },
     },
 })
@@ -157,7 +162,7 @@ GENERATION: Mapping[ExamLevel, Mapping[MockSection, Mapping[str, Any]]] = freeze
         MockSection.HOEREN_2: {"kinds": "a radio interview with an expert or a person with an unusual job",
                                "words": (700, 1000)},
         MockSection.HOEREN_3: {"kinds": "announcements, radio tips and answering-machine messages", "words": (50, 90)},
-        MockSection.SCHREIBEN: {"kinds": "a formal or semi-formal letter (complaint, enquiry, request)",
+        MockSection.SCHREIBEN: {"kinds": "a semi-formal e-mail: task A asks for information, task B is a complaint",
                                 "tasks": 2, "min_words": 150},
     },
 })
@@ -178,42 +183,84 @@ THEMES: Mapping[ExamLevel, tuple[str, ...]] = freeze({
     ],
 })
 
-# Criteria of the Schriftlicher Ausdruck, each graded A–D by the evaluator.
-WRITING_CRITERIA = freeze([
-    {"id": "leitpunkte", "title": "I. Berücksichtigung der Leitpunkte",
-     "look_for": "every Leitpunkt is addressed with relevant content; with grade D the whole letter scores 0"},
-    {"id": "kommunikative_gestaltung", "title": "II. Kommunikative Gestaltung",
-     "look_for": "text type and register (Anrede, Gruß, Sie/du), introduction and closing, logical order, "
-                 "connectors between sentences"},
-    {"id": "formale_richtigkeit", "title": "III. Formale Richtigkeit",
-     "look_for": "grammar, spelling and word choice; errors that hinder understanding weigh most"},
-])
+# Criteria of the Schriftlicher Ausdruck in telc order, each graded A–D by the rater.
+WRITING_CRITERION_IDS = ("leitpunkte", "kommunikative_gestaltung", "formale_richtigkeit")
 
-WRITING_GRADES = freeze({
-    "A": "fully appropriate", "B": "largely appropriate", "C": "partly appropriate", "D": "hardly or not appropriate",
+# Per level: each criterion's title, what it covers and what each grade means, paraphrasing telc's
+# rating schemes (B1: Übungstest Zertifikat Deutsch; B2: Tipps zur Prüfungsvorbereitung B2, 2020).
+WRITING_DESCRIPTORS = freeze({
+    ExamLevel.B1: {
+        "leitpunkte": {
+            "title": "I. Berücksichtigung der Leitpunkte",
+            "covers": "how many of the four Leitpunkte are treated adequately in content (not merely mentioned)",
+            "A": "all four", "B": "three", "C": "two", "D": "one or none (the whole letter then scores 0)",
+        },
+        "kommunikative_gestaltung": {
+            "title": "II. Kommunikative Gestaltung",
+            "covers": "a sensible order of the Leitpunkte; sentences linked to each other; wording that suits "
+                      "the content and the recipient; Adressatenbezug, which includes the date, the Anrede and "
+                      "the Gruß / closing formula",
+            "A": "appropriate in every respect", "B": "largely appropriate, small weaknesses",
+            "C": "clear weaknesses in several respects", "D": "hardly appropriate",
+        },
+        "formale_richtigkeit": {
+            "title": "III. Formale Richtigkeit",
+            "covers": "syntax, morphology (endings, forms) and spelling",
+            "A": "no errors or only isolated ones",
+            "B": "errors that do not impair understanding",
+            "C": "errors at central points that considerably impair understanding",
+            "D": "so many errors that the text is hardly understandable (the whole letter then scores 0)",
+        },
+    },
+    ExamLevel.B2: {
+        "leitpunkte": {
+            "title": "I. Aufgabenbewältigung",
+            "covers": "how far the e-mail fulfils the task: the number of Leitpunkte treated adequately in "
+                      "content at B2 level, where one further aspect of the learner's own choice that fits the "
+                      "situation may stand in for one Leitpunkt. Adequate treatment needs more than one single "
+                      "complex sentence; reduced content or language complexity lowers the grade",
+            "A": "three Leitpunkte, or two plus an own aspect",
+            "B": "two, or one plus an own aspect",
+            "C": "one, or only an own aspect",
+            "D": "none, or the text misses the situation (criteria II and III are still rated)",
+        },
+        "kommunikative_gestaltung": {
+            "title": "II. Kommunikative Gestaltung",
+            "covers": "range of expression, structure and text logic: cohesion and coherence (connectors, "
+                      "register, range of vocabulary) and the features of a semi-formal e-mail (Betreff, "
+                      "Anrede, closing formula; sender, recipient and date are not required). Not A when "
+                      "Betreff, Anrede or closing formula are missing and the vocabulary is not fully "
+                      "adequate; not B when the register is wrong or wavers, the vocabulary range is below B2, "
+                      "or the Leitpunkte are listed one after another without logical links",
+            "A": "upper range of B2: clear and convincing in the register the situation needs, a broad range "
+                 "of language, varied connectors that make the relations clear",
+            "B": "B2: clear in a suitable register, a sufficiently broad range of language, some connectors "
+                 "that join the points into one coherent text",
+            "C": "B1: simple, linear text on familiar matters; enough language to get by",
+            "D": "A2 or below: only elementary language and the most frequent connectors",
+        },
+        "formale_richtigkeit": {
+            "title": "III. Formale Richtigkeit",
+            "covers": "grammar, spelling and punctuation (every standard spelling convention, capitalisation "
+                      "included). A D here does not cancel the other criteria",
+            "A": "good control of grammar: no systematic errors, only occasional slips; spelling and "
+                 "punctuation largely correct",
+            "B": "fairly good control: a few systematic errors that do not endanger understanding",
+            "C": "adequate control despite clear first-language influence: several systematic errors, but "
+                 "it stays mostly clear what is meant",
+            "D": "many systematic, elementary errors (mixed tenses, no subject-verb agreement), often "
+                 "phonetic spelling",
+        },
+    },
 })
 
-# B1: what each criterion covers and what each grade means, paraphrasing the telc B1 rating
-# scheme (Bewertungskriterien of the Übungstest). B2 keeps WRITING_CRITERIA / WRITING_GRADES.
-WRITING_B1_DESCRIPTORS = freeze({
-    "leitpunkte": {
-        "covers": "how many of the four Leitpunkte are treated adequately in content (not merely mentioned)",
-        "A": "all four", "B": "three", "C": "two", "D": "one or none (the whole letter then scores 0)",
-    },
-    "kommunikative_gestaltung": {
-        "covers": "a sensible order of the Leitpunkte; sentences linked to each other; wording that suits "
-                  "the content and the recipient; Adressatenbezug, which includes the date, the Anrede and "
-                  "the Gruß / closing formula",
-        "A": "appropriate in every respect", "B": "largely appropriate, small weaknesses",
-        "C": "clear weaknesses in several respects", "D": "hardly appropriate",
-    },
-    "formale_richtigkeit": {
-        "covers": "syntax, morphology (endings, forms) and spelling",
-        "A": "no errors or only isolated ones",
-        "B": "errors that do not impair understanding",
-        "C": "errors at central points that considerably impair understanding",
-        "D": "so many errors that the text is hardly understandable (the whole letter then scores 0)",
-    },
+# What the learner is told about the Leitpunkte and the frame of the text, per level.
+WRITING_FORM = freeze({
+    ExamLevel.B1: {"form": "letter", "leitpunkte_rule": "Schreiben Sie etwas zu allen vier Punkten",
+                   "frame": "Ort, Datum, Anrede und Gruß"},
+    ExamLevel.B2: {"form": "email",
+                   "leitpunkte_rule": "Bearbeiten Sie drei der Punkte oder zwei Punkte und einen eigenen Aspekt",
+                   "frame": "Betreff, Anrede und Gruß"},
 })
 
 

@@ -184,6 +184,44 @@ test('a practice Teil: create, prepare, autosave with revisions, submit, results
   assert.equal(storage.getItem(DRAFT_KEY), null);
 });
 
+test('a B2 result shows the own aspect, the Leitpunkte rule and an off-topic notice', () => {
+  const rated = (extra) => section('schreiben', {
+    skill: 'schreiben', status: 'scored', score: 27, max_score: 45,
+    content: {
+      min_words: 150, form: 'email', leitpunkte_rule: 'Bearbeiten Sie drei der Punkte oder zwei Punkte und einen eigenen Aspekt',
+      tasks: [{ letter: 'A', title: 'Anfrage', leitpunkte: ['a', 'b', 'c', 'd'] }],
+    },
+    writing: {
+      assessed: true, score: 27, max_score: 45, message: '', summary: '', improved_version: '', word_count: 160,
+      criteria: [{ criterion: 'leitpunkte', title: 'I. Aufgabenbewältigung', grade: 'A', comment: '' }],
+      leitpunkte_covered: [true, true, false, false], corrections: [], ...extra,
+    },
+  });
+  const view = exam(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  view.paper = paper('practice', [rated({ own_aspect: true })], { level: 'B2', status: 'scored', total_score: 27 });
+  view.renderResults();
+  assert.match(view.root.innerHTML, /Eigener Aspekt/);
+  assert.match(view.root.innerHTML, /Bearbeiten Sie drei der Punkte/);
+  assert.doesNotMatch(view.root.innerHTML, /Thema verfehlt/);
+  view.paper = paper('practice', [rated({ off_topic: true })], { level: 'B2', status: 'scored', total_score: 0 });
+  view.renderResults();
+  assert.match(view.root.innerHTML, /Thema verfehlt/);
+  assert.doesNotMatch(view.root.innerHTML, /Eigener Aspekt/);
+});
+
+test('the Schreiben task names the level\'s Leitpunkte rule and text frame', () => {
+  const view = exam(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  const task = { letter: 'A', title: 'Anfrage', situation: 'Anzeige', task: 'Schreiben Sie.', formality: 'halbformell', leitpunkte: ['a', 'b', 'c', 'd'] };
+  const b2 = view.renderSchreiben(section('schreiben', { skill: 'schreiben', content: {
+    min_words: 150, form: 'email', leitpunkte_rule: 'Bearbeiten Sie drei der Punkte', tasks: [task, { ...task, letter: 'B' }],
+  } }));
+  assert.match(b2, /Bearbeiten Sie drei der Punkte/);
+  assert.match(b2, /placeholder="Betreff: …/);
+  const b1 = view.renderSchreiben(section('schreiben', { skill: 'schreiben', content: { min_words: null, tasks: [task] } }));
+  assert.match(b1, /Schreiben Sie etwas zu allen vier Punkten/); // older views without the rule
+  assert.match(b1, /placeholder="Ort, Datum/);
+});
+
 test('the B1 word meter counts words without a target; B2 keeps its target', () => {
   const view = exam(async () => ({ ok: true, status: 200, json: async () => ({}) }));
   const b1 = view.wordCountHTML('Liebe Frau Beck, ich komme gern.', null);

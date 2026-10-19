@@ -176,6 +176,8 @@ class WritingCorrection(BaseModel):
 class WritingEvaluationReply(BaseModel):
     criteria: list[WritingCriterionGrade] = Field(min_length=3, max_length=3)
     leitpunkte_covered: list[bool] = Field(max_length=6)
+    own_aspect: bool = False  # B2: a further aspect of the learner's choice, treated adequately
+    off_topic: bool = False  # the text has nothing or hardly anything to do with the task
     # B1 bonus points (telc): above-average linguistic variety / scope of content.
     bonus_variety: bool = False
     bonus_scope: bool = False
@@ -190,7 +192,9 @@ class WritingReport(BaseModel):
     max_score: float = 45.0
     criteria: list[dict[str, Any]] = Field(default_factory=list)
     leitpunkte_covered: list[bool] = Field(default_factory=list)
-    bonus_variety: bool = False  # only awarded ones are True; older reports have neither
+    own_aspect: bool = False  # B2 only; older reports have none of these four
+    off_topic: bool = False
+    bonus_variety: bool = False  # only awarded ones are True
     bonus_scope: bool = False
     corrections: list[WritingCorrection] = Field(default_factory=list)
     summary: str = ""

@@ -175,14 +175,15 @@ def _schreiben(view: MockSectionView) -> list[Flowable]:
             para(safe(task["task"]), "body"),
             para(f"Form: {safe(FORMALITY.get(task['formality'], task['formality']))}", "small"),
             Spacer(1, 2 * mm),
-            para("Schreiben Sie etwas zu allen vier Punkten:", "cell_bold"),
+            para(f"{safe(content.get('leitpunkte_rule', 'Schreiben Sie etwas zu allen vier Punkten'))}:", "cell_bold"),
             *[bullet(safe(point)) for point in task["leitpunkte"]],
         ]
     words = content.get("min_words")  # None at B1: telc gives no word count
     choose = "Wählen Sie Aufgabe A oder B. " if len(tasks) > 1 else ""
     target = f"Ziel: etwa {words} Wörter. " if words else ""
     story += [CondPageBreak(90 * mm), para("Ihr Text", "h3"),
-              para(f"{choose}{target}Vergessen Sie Ort, Datum, Anrede und Gruß nicht.", "small"),
+              para(f"{choose}{target}Vergessen Sie {safe(content.get('frame', 'Ort, Datum, Anrede und Gruß'))} nicht.",
+                   "small"),
               Spacer(1, 4 * mm), WritingLines(24)]
     return story
 

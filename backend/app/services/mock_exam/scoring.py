@@ -2,9 +2,10 @@
 
 Every objective item scores the points of its Teil (5, 2.5 or 1.5) when the learner's
 letter equals the key. The Schriftlicher Ausdruck scores criteria I–III (A/B/C/D =
-5/3/1/0) × 3. B1 follows the telc rating scheme: 0 overall when criterion I or III gets
-D, plus up to two bonus points (capped at 15 raw points). B2 keeps the simpler rule
-(0 only when criterion I gets D) until it is checked against a B2 Übungstest.
+5/3/1/0) × 3, following telc's rating schemes. Criterion I is counted from the
+Leitpunkte treated (``leitpunkte_grade``). B1: 0 overall when criterion I or III gets D,
+plus up to two bonus points (capped at 15 raw points). B2: no criterion cancels the
+others and there is no bonus; an off-topic text gets D everywhere (``writing.py``).
 """
 
 from collections.abc import Mapping, Sequence
@@ -58,9 +59,11 @@ def score_answers(section: MockSection, key: Mapping[str, str], answers: Mapping
     return sum(points for number, right in key.items() if answers.get(number, "").strip().lower() == right)
 
 
-def leitpunkte_grade(covered: Sequence[bool]) -> str:
-    """Criterion I (B1) from the number of Leitpunkte treated adequately in content."""
-    return WRITING_LEITPUNKTE_GRADES.get(sum(covered), "D")
+def leitpunkte_grade(covered: Sequence[bool], level: ExamLevel, own_aspect: bool = False) -> str:
+    """Criterion I from the Leitpunkte treated adequately; at B2 an own aspect stands in for one."""
+    grades = WRITING_LEITPUNKTE_GRADES[level]
+    count = sum(covered) + int(own_aspect and level is ExamLevel.B2)
+    return grades.get(min(count, max(grades)), "D")
 
 
 def _raw_points(criteria: Sequence[WritingCriterionGrade]) -> int:
@@ -81,8 +84,7 @@ def writing_points(
     bonus_scope: bool = False,
 ) -> float:
     grades = {criterion.criterion: criterion.grade for criterion in criteria}
-    zero = WRITING_ZERO_CRITERIA if level is ExamLevel.B1 else ("leitpunkte",)
-    if any(grades.get(criterion) == "D" for criterion in zero):
+    if any(grades.get(criterion) == "D" for criterion in WRITING_ZERO_CRITERIA[level]):
         return 0.0
     raw = _raw_points(criteria)
     if bonus_allowed(criteria, level):

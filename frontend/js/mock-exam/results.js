@@ -60,8 +60,12 @@ function writingReport(section) {
       writingBonuses(report).map(bonus => `
       <li class="mx-bonus"><span class="mx-grade mx-grade--bonus">+1</span>
         <div><strong>Zusatzpunkt: ${escapeHTML(bonus)}</strong></div></li>`).join('')}</ul>` : ''}
-    ${leitpunkte.length && report.leitpunkte_covered.length ? `<ul class="mx-leitpunkte mx-leitpunkte--done">${leitpunkte.map((point, index) => `
-      <li class="${report.leitpunkte_covered[index] ? 'is-right' : 'is-wrong'}">${report.leitpunkte_covered[index] ? '✓' : '✗'} ${escapeHTML(point)}</li>`).join('')}</ul>` : ''}
+    ${report.off_topic ? '<p class="mx-notice-inline">Thema verfehlt: Der Text passt nicht zur Aufgabe, daher D in allen Kriterien.</p>' : ''}
+    ${leitpunkte.length && report.leitpunkte_covered.length ? `
+      ${section.content?.leitpunkte_rule ? `<p class="mx-muted">${escapeHTML(section.content.leitpunkte_rule)}.</p>` : ''}
+      <ul class="mx-leitpunkte mx-leitpunkte--done">${leitpunkte.map((point, index) => `
+      <li class="${report.leitpunkte_covered[index] ? 'is-right' : 'is-wrong'}">${report.leitpunkte_covered[index] ? '✓' : '✗'} ${escapeHTML(point)}</li>`).join('')}${
+        report.own_aspect ? '<li class="is-right">✓ Eigener Aspekt, passend zur Situation</li>' : ''}</ul>` : ''}
     ${report.summary ? `<p>${escapeHTML(report.summary)}</p>` : ''}
     ${report.corrections.length ? `<h5>Korrekturen</h5><ul class="mx-corrections">${report.corrections.map(c => `
       <li><s>${escapeHTML(c.original)}</s> → <strong>${escapeHTML(c.corrected)}</strong>

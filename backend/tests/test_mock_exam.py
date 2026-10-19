@@ -247,7 +247,7 @@ class FakeModel:
                 return self.solver_raw.pop(0)
             answers = json.dumps({"answers": self.solver_overrides.pop(0) if self.solver_overrides else key})
             return self.solver_preamble + answers
-        if "telc Deutsch B1 rater" in system:
+        if "rater marking the Schriftlicher Ausdruck" in system:
             self.calls.append("rate")
             return json.dumps({
                 "criteria": [
@@ -376,8 +376,8 @@ async def test_practice_teil_is_revealed_at_once_with_explanations(client, fake_
 @pytest.mark.asyncio
 async def test_disagreeing_solver_triggers_a_repair_before_the_teil_is_served(client, fake_model, learner_openrouter_key):
     await client.post("/api/mira/mock-exam/papers", json={"id": "p-fix", "mode": "practice", "sections": ["lesen_2"]})
-    wrong = answer_key(MockSection.LESEN_2, content(MockSection.LESEN_2)) | {"7": "c"}
-    fake_model.solver_overrides = [wrong]
+    # Every option defensible for item 7: a disagreement whatever letters the shuffle gave the keys.
+    fake_model.solver_overrides = [{"7": ["a", "b", "c"]}]
     res = await client.post("/api/mira/mock-exam/papers/p-fix/sections/lesen_2/prepare")
     assert res.status_code == 200
     assert fake_model.calls == ["generate:lesen_2", "solve", "generate:lesen_2", "solve"]

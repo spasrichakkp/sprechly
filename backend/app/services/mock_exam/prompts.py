@@ -127,19 +127,34 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
             "that detail, in other words than the recording, in the same order. Mix richtig and falsch "
             "(2 or 3 of each)."
         ),
-        MockSection.SCHREIBEN: lambda: (
-            f"{spec['tasks']} writing task(s) for {spec['kinds']}"
-            + (", two different text types (A and B), the learner chooses one" if spec["tasks"] > 1 else "")
-            + ". situation = the stimulus in German (a letter or e-mail received, an ad, a notice) of 40–120 "
-            "words; task = what to write and to whom, consistent with the stimulus (if the stimulus confirms a "
-            "registration, the learner is registered, not just interested); exactly four Leitpunkte (short German "
-            "phrases): at least three are concrete content points the letter must deal with (for a music course "
-            "e.g. 'Ratenzahlung', 'Instrument mitbringen oder leihen', 'Parkplätze', 'erste Stunde verpasst'), at "
-            "most one is a general point about the letter itself; formality = what the recipient needs. Never "
-            "invent details about the learner (no name, age, home country)."
-        ),
+        MockSection.SCHREIBEN: lambda: _schreiben_rules(level, spec),
     }
     return rules[section]()
+
+
+def _schreiben_rules(level: ExamLevel, spec: Any) -> str:
+    """B1: one letter, four concrete Leitpunkte. B2: two e-mails (A information, B complaint), learner picks one."""
+    common = (
+        "task = what to write and to whom, consistent with the stimulus (if the stimulus confirms a "
+        "registration, the learner is registered, not just interested); formality = what the recipient needs. "
+        "Never invent details about the learner (no name, age, home country)."
+    )
+    if level is ExamLevel.B1:
+        return (
+            f"{spec['tasks']} writing task for {spec['kinds']}. situation = the stimulus in German (a letter or "
+            "e-mail received, an ad, a notice) of 40–120 words; exactly four Leitpunkte (short German phrases): "
+            "at least three are concrete content points the letter must deal with (for a music course e.g. "
+            "'Ratenzahlung', 'Instrument mitbringen oder leihen', 'Parkplätze', 'erste Stunde verpasst'), at most "
+            f"one is a general point about the letter itself; {common}"
+        )
+    return (
+        f"{spec['tasks']} writing tasks, each {spec['kinds']}; the two tasks are on different topics and the "
+        "learner chooses one. situation = the stimulus in German (an ad or a notice the learner reacts to) of "
+        "60–150 words plus one or two sentences about the learner's situation; exactly four Leitpunkte, each a "
+        "short German instruction that asks for real content (e.g. 'Beschreiben Sie, …', 'Legen Sie dar, …', "
+        "'Erläutern Sie, …', 'Stellen Sie weitere Fragen zu …'); the learner will treat three of them, so all "
+        f"four must be worth writing about; formality \"halbformell\" or \"formell\"; {common}"
+    )
 
 
 def generation_prompt(
