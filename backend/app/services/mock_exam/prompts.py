@@ -5,6 +5,7 @@ theme come from the table, so the generator, the checks and the scoring agree.
 """
 
 import json
+from datetime import date
 from typing import Any
 
 from app.content.telc_written import GENERATION, SECTIONS, item_numbers
@@ -125,7 +126,7 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
 
 
 def generation_prompt(
-    section: MockSection, level: ExamLevel, theme: str, explanation_language: str, no_match: int
+    section: MockSection, level: ExamLevel, theme: str, explanation_language: str, no_match: int, today: date
 ) -> str:
     spec = SECTIONS[section]
     numbers = item_numbers(section)
@@ -137,6 +138,8 @@ def generation_prompt(
         f"Write authentic standard German (Hochdeutsch) at {level.value} level, like a real telc paper: "
         "realistic names, places in Germany, Austria or Switzerland, plausible times, prices and numbers. "
         "Never copy published exam material. Do not number items yourself.\n"
+        f"Today is {today:%d.%m.%Y}. Never state a plan, deadline or forecast for a year before {today.year}; "
+        "prefer relative time (\"nächstes Jahr\", \"bis Ende des Jahres\", \"ab Herbst\").\n"
         f"Task rules: {_rules(section, level, no_match)}\n"
         f"Every explanation: one or two sentences in {notes}, quoting the German words that decide the "
         "answer. Never name an option by its letter (the options are shuffled later).\n"

@@ -104,12 +104,12 @@ async def prepare_section(
         if row.status is not MockExamSectionStatus.PENDING:
             return section_view(paper, row)
         api_key = await learner_openrouter_key(db, user_id)
-        level, theme = paper.level, row.theme
+        level, theme, today = paper.level, row.theme, paper.started_at.date()  # the date the PDF prints
         await db.commit()  # end the read before the model calls
         if not api_key:
             raise ForbiddenError(MISSING_KEY_MESSAGE)
         try:
-            content = await generate_section(section, level, theme, explanation_language, api_key)
+            content = await generate_section(section, level, theme, explanation_language, api_key, today)
         except MockExamError as err:
             # The learner's key or credit (403): the browser shows it once and stops asking.
             raise (ForbiddenError if err.account else ServiceUnavailableError)(err.detail) from err

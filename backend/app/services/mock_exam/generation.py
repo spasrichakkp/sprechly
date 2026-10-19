@@ -13,6 +13,7 @@
 
 import random
 import re
+from datetime import date
 
 from pydantic import BaseModel, ValidationError
 
@@ -49,7 +50,12 @@ def _without_own_numbers(content: BaseModel) -> BaseModel:
 
 
 async def _validated(
-    section: MockSection, level: ExamLevel, messages: list[dict[str, str]], api_key: str, rng: random.Random
+    section: MockSection,
+    level: ExamLevel,
+    messages: list[dict[str, str]],
+    api_key: str,
+    rng: random.Random,
+    today: date,
 ) -> BaseModel:
     """The generator's reply as a checked content model; retried with feedback on any problem."""
     schema = SECTION_CONTENT[section]
@@ -61,7 +67,7 @@ async def _validated(
             if data is None:
                 raise ValueError("the reply was not one JSON object")
             parsed = shuffled(schema.model_validate(letters_from_text(section, from_marked_gaps(section, data))), rng)
-            problem = content_problem(section, level, parsed)
+            problem = content_problem(section, level, parsed, today.year)
         except (ValidationError, ValueError) as err:
             problem = reply_problem(err)
         if problem is None:
@@ -76,7 +82,13 @@ async def _validated(
 
 
 async def _verified(
-    section: MockSection, level: ExamLevel, system: str, content: BaseModel, api_key: str, rng: random.Random
+    section: MockSection,
+    level: ExamLevel,
+    system: str,
+    content: BaseModel,
+    api_key: str,
+    rng: random.Random,
+    today: date,
 ) -> BaseModel | None:
     """The content once a blind solver agrees with every key (after at most one repair), else None."""
     for repair in (True, False):
@@ -90,7 +102,7 @@ async def _verified(
             {"role": "system", "content": system},
             {"role": "user", "content": repair_message(section, content.model_dump_json(), disagreed)},
         ]
-        content = await _validated(section, level, messages, api_key, rng)
+        content = await _validated(section, level, messages, api_key, rng, today)
     return None
 
 
@@ -100,18 +112,23 @@ async def generate_section(
     theme: str,
     explanation_language: str,
     api_key: str,
+    today: date,
     rng: random.Random | None = None,
 ) -> BaseModel:
-    """A Teil that follows the telc format and whose keys a blind solver confirmed."""
+    """A Teil that follows the telc format and whose keys a blind solver confirmed.
+
+    ``today`` is the paper's date: the generator is told it, and plans or deadlines in a
+    year before it are rejected (a 2026 paper once said "bis 2025").
+    """
     rng = rng or random.SystemRandom()
     no_match = rng.randint(*GENERATION[level][section]["no_match"]) if section is MockSection.LESEN_3 else 0
-    system = generation_prompt(section, level, theme, explanation_language, no_match)
+    system = generation_prompt(section, level, theme, explanation_language, no_match, today)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": generation_message(section)}]
     for _ in range(FRESH_TEILE):
-        content = await _validated(section, level, messages, api_key, rng)
+        content = await _validated(section, level, messages, api_key, rng, today)
         if section is MockSection.SCHREIBEN:
             return content  # no key to verify
-        confirmed = await _verified(section, level, system, content, api_key, rng)
+        confirmed = await _verified(section, level, system, content, api_key, rng, today)
         if confirmed is not None:
             return confirmed  # already shuffled
     raise MockExamError(UNCLEAR)

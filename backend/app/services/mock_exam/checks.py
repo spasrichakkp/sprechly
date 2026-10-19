@@ -2,7 +2,8 @@
 
 The generator's JSON is rejected (and retried with the problem as feedback) when the
 counts, answer letters, gap markers or text lengths do not match ``content/telc_written``.
-Lengths are checked loosely (the model is told the exact range), counts exactly.
+Lengths are checked loosely (the model is told the exact range), counts exactly. Every
+Teil is also checked for plans or deadlines in a year that has already passed.
 """
 
 import re
@@ -22,11 +23,22 @@ from app.schemas.mock_exam import (
     Sprachbausteine1Content,
     Sprachbausteine2Content,
 )
+from app.services.mock_exam.calls import log_event
 
 _WORD = re.compile(r"[0-9A-Za-zÄÖÜäöüß]+(?:[-'’][0-9A-Za-zÄÖÜäöüß]+)*")
 _GAP = re.compile(r"\[(\d{1,2})\]")
 _SHORT = 0.6  # a text may be this much shorter than the minimum …
 _LONG = 1.6  # … or this much longer than the maximum before it is rejected
+
+# A past year is stale when it is a deadline ("bis 2025", "ab 2025", up to DEADLINE_WINDOW words
+# before it: "bis Ende 2025") or shares a sentence with a plan verb ("2025 soll …"), unless it
+# directly follows "seit"/"von" ("Seit 2019 wird …" describes the past).
+_YEAR = re.compile(r"\b(1[89]\d{2}|2\d{3})\b")
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+DEADLINE_WORDS = frozenset({"bis", "ab"})
+DEADLINE_WINDOW = 3
+PLAN_WORDS = frozenset({"plant", "planen", "geplant", "soll", "sollen", "wird", "werden"})
+PAST_WORDS = frozenset({"seit", "von"})
 
 
 def word_count(text: str) -> int:
@@ -184,5 +196,45 @@ _CHECKS: dict[MockSection, Callable[..., str | None]] = {
 }
 
 
-def content_problem(section: MockSection, level: ExamLevel, content: BaseModel) -> str | None:
-    return _CHECKS[section](content, level)
+def _strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in _strings(item)]
+    if isinstance(value, list):
+        return [text for item in value for text in _strings(item)]
+    return []
+
+
+def _stale_year(sentence: str, year: int) -> int | None:
+    folded = sentence.casefold()
+    plan = bool(PLAN_WORDS & set(_WORD.findall(folded)))
+    for match in _YEAR.finditer(folded):
+        stated = int(match.group())
+        if stated >= year:
+            continue
+        before = _WORD.findall(folded[: match.start()])[-DEADLINE_WINDOW:]
+        if DEADLINE_WORDS & set(before):
+            return stated
+        if plan and not (before and before[-1] in PAST_WORDS):
+            return stated
+    return None
+
+
+def stale_year_problem(content: BaseModel, year: int) -> str | None:
+    """A plan, deadline or forecast for a year that has already passed (seen: "bis 2025" in 2026)."""
+    for text in _strings(content.model_dump()):
+        for sentence in _SENTENCE_END.split(text):
+            stated = _stale_year(sentence, year)
+            if stated is not None:
+                log_event("mock_exam_stale_year", year=year, stated=stated, sentence=sentence[:160])
+                return (
+                    f'"{sentence.strip()[:160]}" plans or forecasts something for {stated}, which is already past '
+                    f"(it is {year} now); use a later year or relative time (\"nächstes Jahr\", \"bis Ende des Jahres\")"
+                )
+    return None
+
+
+def content_problem(section: MockSection, level: ExamLevel, content: BaseModel, year: int | None = None) -> str | None:
+    """The first problem of a Teil; ``year`` (the paper's) also checks for stale plans and deadlines."""
+    return _first(_CHECKS[section](content, level), stale_year_problem(content, year) if year else None)
