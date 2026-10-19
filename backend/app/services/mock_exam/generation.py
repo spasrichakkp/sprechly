@@ -3,8 +3,9 @@
 1. The generator writes the Teil (temperature 0.1, JSON mode). A reply that does not
    validate or breaks the telc format is sent back with the problem (up to 3 attempts;
    the first ones on the free models, the last one on the cheap fallback model).
-2. A second call solves the Teil without the key (``verification.solve``). Items where
-   it disagrees go back to the generator once for repair and are solved again.
+2. A second call lists every defensible option per item without the key
+   (``verification.solve``). Items where that list is not exactly the key (ambiguous or
+   mis-keyed) go back to the generator once for repair and are solved again.
 3. If a fresh Teil still has disagreements after the repair, the whole Teil is written
    once more; after that the learner gets a clear error instead of a doubtful key.
 4. The order of headlines, ads, options and words is shuffled and the keys remapped, before
@@ -28,7 +29,7 @@ from app.services.mock_exam.calls import UNCLEAR, MockExamError, attempt_model, 
 from app.services.mock_exam.checks import content_problem
 from app.services.mock_exam.prompts import generation_message, generation_prompt, repair_message
 from app.services.mock_exam.shuffle import shuffled
-from app.services.mock_exam.verification import disagreements, solve
+from app.services.mock_exam.verification import ambiguous, disagreements, solve
 
 ATTEMPTS = 3
 FRESH_TEILE = 2
@@ -95,7 +96,11 @@ async def _verified(
         disagreed = disagreements(section, content, await solve(section, level, content, api_key))
         if not disagreed:
             return content
-        log_event("mock_exam_key_disagreement", section=section.value, items=sorted(disagreed))
+        unclear = ambiguous(disagreed)  # logged apart, to see how often ambiguity vs. a wrong key fails
+        log_event(
+            "mock_exam_key_disagreement", section=section.value, items=sorted(disagreed),
+            ambiguous=unclear, wrong_key=sorted(set(disagreed) - set(unclear)), repair=repair,
+        )
         if not repair:
             return None
         messages = [

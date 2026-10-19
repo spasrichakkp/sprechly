@@ -5,10 +5,11 @@ keys, explanations and Hören transcripts included. The browser only ever gets t
 public view built in ``services/mock_exam/views.py`` until a Teil is scored.
 """
 
+import re
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockExamMode, MockExamSectionStatus, MockExamStatus, MockSection
@@ -130,8 +131,32 @@ SECTION_CONTENT: dict[MockSection, type[BaseModel]] = {
 }
 
 
+_LETTER_LIST = re.compile(r"\s*[,;/]\s*|\s+(?:und|and|oder|or)\s+")
+_LETTER_LIST_FULL = re.compile(r"^\s*[a-orx](?:(?:\s*[,;/]\s*|\s+(?:und|and|oder|or)\s+)[a-orx])+\s*$", re.IGNORECASE)
+
+
 class SolverReply(BaseModel):
-    answers: dict[str, str]
+    """Per item every option a careful candidate could defend ([] = none fits)."""
+
+    answers: dict[str, list[str]]
+
+    @field_validator("answers", mode="before")
+    @classmethod
+    def _as_lists(cls, value: Any) -> Any:
+        """A plain answer ("d") is a one-option list, "d, j" two; "?" or "" (the older form) means none."""
+        if not isinstance(value, dict):
+            return value
+
+        def options(answer: Any) -> Any:
+            if answer is None:
+                return []
+            if isinstance(answer, str):
+                if answer.strip() in ("", "?"):
+                    return []
+                return _LETTER_LIST.split(answer.strip()) if _LETTER_LIST_FULL.match(answer) else [answer]
+            return answer
+
+        return {number: options(answer) for number, answer in value.items()}
 
 
 # --- Schreiben evaluation -------------------------------------------------------------

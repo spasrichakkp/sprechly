@@ -154,18 +154,20 @@ def generation_message(section: MockSection) -> str:
 def solver_prompt(section: MockSection, level: ExamLevel) -> str:
     spec = SECTIONS[section]
     choices = (
-        'answer "r" (richtig) or "f" (falsch)'
+        'the options are "r" (richtig) and "f" (falsch)'
         if spec["skill"] == "hoeren"
-        else f"answer with one letter from: {', '.join(spec['answers'])}"
+        else f"the options are the letters {', '.join(spec['answers'])}"
     )
-    hint = ' Use "x" when no ad fits a situation.' if section is MockSection.LESEN_3 else ""
+    hint = ' "x" (no ad fits) is defensible only when no ad fits the situation.' if section is MockSection.LESEN_3 else ""
     return (
         f"You are a careful, highly proficient candidate in a telc Deutsch {level.value} exam, "
-        f"{spec['title']}. {spec['instruction']}\nSolve every item using only the material; for each item "
-        f"{choices}.{hint} For Hören you get the transcript instead of the audio.\n"
-        "Read every item in full with each option. If no option is clearly right, or more than one could be "
-        'right, answer "?" for that item: a fair exam item has exactly one defensible answer.\n'
-        'Return JSON only: {"answers": {"<item number>": "<answer>"}}'
+        f"{spec['title']}. {spec['instruction']}\nCheck every item using only the material; {choices}.{hint} "
+        "For Hören you get the transcript instead of the audio.\n"
+        "Read every item in full with each option. For each item list EVERY option a careful candidate "
+        "could defend from the material, not only the best one: an option that is true but less precise or "
+        "less specific still counts as defensible. List one option when exactly one fits and an empty list "
+        "when none fits. A fair exam item has exactly one defensible option.\n"
+        'Return JSON only: {"answers": {"<item number>": ["<option>", …]}}'
     )
 
 
@@ -173,20 +175,27 @@ def solver_message(material: dict[str, Any]) -> str:
     return json.dumps(material, ensure_ascii=False)
 
 
-def repair_message(section: MockSection, content_json: str, disagreements: dict[str, tuple[str, str]]) -> str:
-    def verdict(solver: str) -> str:
-        if solver == "?":
-            return "found no single defensible answer (none or several options fit)"
-        return f"chose \"{solver}\"" if solver else "gave no answer"
+def _verdict(number: str, key: str, options: list[str]) -> str:
+    listed = " and ".join(options)
+    if len(options) > 1 and key in options:
+        return f"- item {number}: options {listed} can all be defended from the material; make exactly one fit"
+    if len(options) > 1:
+        return (f"- item {number}: the key says \"{key}\", but a careful candidate defends {listed} instead; "
+                "make exactly one option fit")
+    if options:
+        return f"- item {number}: the key says \"{key}\", but a careful candidate chose \"{options[0]}\""
+    return f"- item {number}: the key says \"{key}\", but a careful candidate found no option that fits"
 
-    lines = "\n".join(
-        f"- item {number}: the key says \"{key}\", a careful candidate {verdict(solver)}"
-        for number, (key, solver) in disagreements.items()
-    )
+
+def repair_message(
+    section: MockSection, content_json: str, disagreements: dict[str, tuple[str, list[str]]]
+) -> str:
+    lines = "\n".join(_verdict(number, key, options) for number, (key, options) in disagreements.items())
     return (
         f"Here is a generated {SECTIONS[section]['title']} with its answer key:\n{content_json}\n\n"
         f"An independent candidate solved it without the key and disagreed on these items:\n{lines}\n"
         "For each listed item make exactly one answer clearly right from the material alone: change "
-        "the item, its options, the text or the key, whichever makes the task fair. Keep all other items "
-        "and every rule above. Return the full corrected JSON in the same shape."
+        "the item, its options, the text or the key, whichever makes the task fair (an option that is true "
+        "but less precise also counts as right, so rewrite or replace it). Keep all other items and every "
+        "rule above. Return the full corrected JSON in the same shape."
     )
