@@ -137,6 +137,8 @@
 .mx-grade--B { background: color-mix(in srgb, var(--m-green) 8%, var(--m-soft)); }
 .mx-grade--C { background: var(--m-amber-bg); color: var(--m-amber); }
 .mx-grade--D { background: color-mix(in srgb, var(--m-red) 14%, transparent); color: var(--m-red); }
+.mx-grade--bonus { background: var(--m-green-bg); color: var(--m-green); font-size: .85rem; }
+.mx-criteria li.mx-bonus { align-items: center; }
 .mx-leitpunkte--done { margin: 12px 0; }
 .mx-result-section > p { margin: 10px 0; }
 .mx-result-section h5 { margin: 16px 0 6px; font-size: 15px; }

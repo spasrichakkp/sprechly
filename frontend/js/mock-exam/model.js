@@ -97,6 +97,14 @@ export function formatPoints(value) {
   return String(rounded).replace('.', ',');
 }
 
+/* The telc B1 bonus points a rated letter got (the server stores only awarded ones). */
+export function writingBonuses(report) {
+  return [
+    report?.bonus_variety && 'sprachliche Vielfalt',
+    report?.bonus_scope && 'inhaltlicher Umfang',
+  ].filter(Boolean);
+}
+
 export function percent(score, max) {
   return max ? Math.round((score / max) * 100) : 0;
 }

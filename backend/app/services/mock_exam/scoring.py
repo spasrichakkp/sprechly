@@ -2,7 +2,9 @@
 
 Every objective item scores the points of its Teil (5, 2.5 or 1.5) when the learner's
 letter equals the key. The Schriftlicher Ausdruck scores criteria I–III (A/B/C/D =
-5/3/1/0) × 3, and 0 overall when criterion I gets D, as in the telc rating scheme.
+5/3/1/0) × 3. B1 follows the telc rating scheme: 0 overall when criterion I or III gets
+D, plus up to two bonus points (capped at 15 raw points). B2 keeps the simpler rule
+(0 only when criterion I gets D) until it is checked against a B2 Übungstest.
 """
 
 from collections.abc import Mapping, Sequence
@@ -11,10 +13,15 @@ from pydantic import BaseModel
 
 from app.content.telc_written import (
     SECTIONS,
+    WRITING_BONUS_POINTS,
     WRITING_CRITERION_FACTOR,
     WRITING_GRADE_POINTS,
+    WRITING_LEITPUNKTE_GRADES,
+    WRITING_RAW_CAP,
+    WRITING_ZERO_CRITERIA,
     item_numbers,
 )
+from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
 from app.schemas.mock_exam import (
     HoerenContent,
@@ -51,11 +58,36 @@ def score_answers(section: MockSection, key: Mapping[str, str], answers: Mapping
     return sum(points for number, right in key.items() if answers.get(number, "").strip().lower() == right)
 
 
-def writing_points(criteria: Sequence[WritingCriterionGrade]) -> float:
+def leitpunkte_grade(covered: Sequence[bool]) -> str:
+    """Criterion I (B1) from the number of Leitpunkte treated adequately in content."""
+    return WRITING_LEITPUNKTE_GRADES.get(sum(covered), "D")
+
+
+def _raw_points(criteria: Sequence[WritingCriterionGrade]) -> int:
+    return sum(WRITING_GRADE_POINTS[criterion.grade] for criterion in criteria)
+
+
+def bonus_allowed(criteria: Sequence[WritingCriterionGrade], level: ExamLevel) -> bool:
+    """B1 only, never with full points or with any criterion C or D."""
+    grades = {criterion.grade for criterion in criteria}
+    return level is ExamLevel.B1 and _raw_points(criteria) < WRITING_RAW_CAP and not {"C", "D"} & grades
+
+
+def writing_points(
+    criteria: Sequence[WritingCriterionGrade],
+    level: ExamLevel,
+    *,
+    bonus_variety: bool = False,
+    bonus_scope: bool = False,
+) -> float:
     grades = {criterion.criterion: criterion.grade for criterion in criteria}
-    if grades.get("leitpunkte") == "D":
+    zero = WRITING_ZERO_CRITERIA if level is ExamLevel.B1 else ("leitpunkte",)
+    if any(grades.get(criterion) == "D" for criterion in zero):
         return 0.0
-    return float(sum(WRITING_GRADE_POINTS[grade] for grade in grades.values()) * WRITING_CRITERION_FACTOR)
+    raw = _raw_points(criteria)
+    if bonus_allowed(criteria, level):
+        raw = min(raw + WRITING_BONUS_POINTS * (int(bonus_variety) + int(bonus_scope)), WRITING_RAW_CAP)
+    return float(raw * WRITING_CRITERION_FACTOR)
 
 
 def passed(total: float, pass_score: float) -> bool:

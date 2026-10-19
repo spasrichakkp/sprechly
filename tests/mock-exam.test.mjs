@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAFT_KEY, MiraMockExam } from '../frontend/js/mock-exam.js';
 import {
-  answeredCount, blockOf, countWords, formatClock, formatPoints, newPaperId, scoresBySkill, splitGaps,
+  answeredCount, blockOf, countWords, formatClock, formatPoints, newPaperId, scoresBySkill, splitGaps, writingBonuses,
 } from '../frontend/js/mock-exam/model.js';
 import { teile } from '../frontend/js/mock-exam/teile.js';
 import { layout } from '../frontend/js/mock-exam/layout.js';
@@ -182,6 +182,28 @@ test('a practice Teil: create, prepare, autosave with revisions, submit, results
   assert.equal(view.view, 'results');
   assert.match(view.root.innerHTML, /<strong>10<\/strong> von 25 Punkten/);
   assert.equal(storage.getItem(DRAFT_KEY), null);
+});
+
+test('the Schreiben result shows a bonus point only when it was awarded', () => {
+  assert.deepEqual(writingBonuses({ bonus_variety: true, bonus_scope: false }), ['sprachliche Vielfalt']);
+  assert.deepEqual(writingBonuses({}), []); // a report saved before bonus points existed
+  const rated = (bonus) => section('schreiben', {
+    skill: 'schreiben', status: 'scored', score: 45, max_score: 45,
+    content: { min_words: null, tasks: [{ letter: 'A', title: 'Brief', leitpunkte: ['a', 'b', 'c', 'd'] }] },
+    writing: {
+      assessed: true, score: 45, max_score: 45, message: '', summary: '', improved_version: '', word_count: 120,
+      criteria: [{ criterion: 'leitpunkte', title: 'I. Leitpunkte', grade: 'A', comment: '' }],
+      leitpunkte_covered: [true, true, true, true], corrections: [], ...bonus,
+    },
+  });
+  const view = exam(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  view.paper = paper('practice', [rated({ bonus_variety: true, bonus_scope: true })], { status: 'scored', total_score: 45 });
+  view.renderResults();
+  assert.match(view.root.innerHTML, /Zusatzpunkt: sprachliche Vielfalt/);
+  assert.match(view.root.innerHTML, /Zusatzpunkt: inhaltlicher Umfang/);
+  view.paper = paper('practice', [rated({})], { status: 'scored', total_score: 45 });
+  view.renderResults();
+  assert.doesNotMatch(view.root.innerHTML, /Zusatzpunkt/);
 });
 
 test('a full paper is written completely before its clock starts, then hands in whole blocks', async () => {

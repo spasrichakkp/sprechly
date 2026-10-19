@@ -129,12 +129,12 @@ def test_telc_points_add_up_to_225_and_writing_follows_criterion_one():
         total += score_answers(section, key, key)
     grades = [WritingCriterionGrade(criterion=c, grade="A") for c in
               ("leitpunkte", "kommunikative_gestaltung", "formale_richtigkeit")]
-    assert total + writing_points(grades) == WRITTEN_MAX_SCORE
+    assert total + writing_points(grades, ExamLevel.B1) == WRITTEN_MAX_SCORE
     grades[0] = WritingCriterionGrade(criterion="leitpunkte", grade="D")
-    assert writing_points(grades) == 0.0
+    assert writing_points(grades, ExamLevel.B1) == 0.0
     grades[0] = WritingCriterionGrade(criterion="leitpunkte", grade="B")
     grades[2] = WritingCriterionGrade(criterion="formale_richtigkeit", grade="C")
-    assert writing_points(grades) == (3 + 5 + 1) * 3
+    assert writing_points(grades, ExamLevel.B1) == (3 + 5 + 1) * 3
     assert score_answers(MockSection.LESEN_3, {"11": "a", "12": "x"}, {"11": "a", "12": "b"}) == 2.5
 
 
@@ -398,9 +398,13 @@ async def test_writing_is_rated_by_telc_criteria_with_quoted_corrections(client,
         "sections": ["schreiben"], "answers": {"schreiben": {"revision": 1, "answers": {"task": "A", "text": letter}}},
     })).json()
     report = result["sections"][0]["writing"]
-    assert report["assessed"] is True and report["score"] == (5 + 3 + 1) * 3
+    # The rater said A for criterion I but marked only three Leitpunkte: B1 counts them (3 → B).
+    leitpunkte = report["criteria"][0]
+    assert leitpunkte["grade"] == "B" and leitpunkte["comment"] == "alle Punkte"
+    assert report["assessed"] is True and report["score"] == (3 + 3 + 1) * 3
+    assert report["bonus_variety"] is False and report["bonus_scope"] is False
     assert [c["original"] for c in report["corrections"]] == ["ich habe gegeht"]
-    assert result["total_score"] == 27 and fake_model.calls[-1] == "rate"
+    assert result["total_score"] == 21 and fake_model.calls[-1] == "rate"
 
 
 @pytest.mark.asyncio

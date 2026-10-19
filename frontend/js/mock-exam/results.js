@@ -3,7 +3,7 @@
    transcripts; the Schreiben rating with criteria I–III and quoted corrections. */
 
 import { escapeHTML } from '../shared/html.js';
-import { SECTION_LABELS, formatPoints, percent, scoresBySkill } from './model.js';
+import { SECTION_LABELS, formatPoints, percent, scoresBySkill, writingBonuses } from './model.js';
 
 const TF = { r: 'richtig', f: 'falsch' };
 
@@ -56,7 +56,10 @@ function writingReport(section) {
     ${report.criteria.length ? `<ul class="mx-criteria">${report.criteria.map(criterion => `
       <li><span class="mx-grade mx-grade--${escapeHTML(criterion.grade)}">${escapeHTML(criterion.grade)}</span>
         <div><strong>${escapeHTML(criterion.title || criterion.criterion)}</strong>
-        ${criterion.comment ? `<p class="mx-muted">${escapeHTML(criterion.comment)}</p>` : ''}</div></li>`).join('')}</ul>` : ''}
+        ${criterion.comment ? `<p class="mx-muted">${escapeHTML(criterion.comment)}</p>` : ''}</div></li>`).join('')}${
+      writingBonuses(report).map(bonus => `
+      <li class="mx-bonus"><span class="mx-grade mx-grade--bonus">+1</span>
+        <div><strong>Zusatzpunkt: ${escapeHTML(bonus)}</strong></div></li>`).join('')}</ul>` : ''}
     ${leitpunkte.length && report.leitpunkte_covered.length ? `<ul class="mx-leitpunkte mx-leitpunkte--done">${leitpunkte.map((point, index) => `
       <li class="${report.leitpunkte_covered[index] ? 'is-right' : 'is-wrong'}">${report.leitpunkte_covered[index] ? '✓' : '✗'} ${escapeHTML(point)}</li>`).join('')}</ul>` : ''}
     ${report.summary ? `<p>${escapeHTML(report.summary)}</p>` : ''}

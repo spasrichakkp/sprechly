@@ -2,7 +2,8 @@
 
 The model grades each criterion A–D and quotes the learner's own words for every
 correction; the points are computed here (``scoring.writing_points``), never taken
-from the model. Without a key or with a provider error the letter is kept and the
+from the model. At B1 criterion I is counted from the Leitpunkte the model marked as
+treated, and the bonus points it suggests count only where telc allows them. Without a key or with a provider error the letter is kept and the
 report says it was not rated (0 of 45 is not counted as a result).
 """
 
@@ -14,13 +15,18 @@ from app.content.telc_written import GENERATION, WRITING_CRITERIA, WRITING_GRADE
 from app.core.config import settings
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
-from app.schemas.mock_exam import WritingEvaluationReply, WritingReport, WritingTask
+from app.schemas.mock_exam import (
+    WritingCriterionGrade,
+    WritingEvaluationReply,
+    WritingReport,
+    WritingTask,
+)
 from app.services.learner.api_keys import MISSING_KEY_MESSAGE
 from app.services.learner.identity import language_name
 from app.services.llm.openrouter import parse_json_object
 from app.services.mock_exam.calls import MockExamError, complete, log_event
 from app.services.mock_exam.checks import word_count
-from app.services.mock_exam.scoring import writing_points
+from app.services.mock_exam.scoring import bonus_allowed, leitpunkte_grade, writing_points
 
 ATTEMPTS = 2
 TOO_SHORT_WORDS = 20
@@ -67,20 +73,37 @@ def _problem(reply: WritingEvaluationReply, task: WritingTask) -> str | None:
     return None
 
 
-def _report(reply: WritingEvaluationReply, text: str) -> WritingReport:
+def _criteria(reply: WritingEvaluationReply, level: ExamLevel) -> list[WritingCriterionGrade]:
+    """The model's grades in telc order; at B1 criterion I is counted from the Leitpunkte it marked."""
+    order = {c["id"]: i for i, c in enumerate(WRITING_CRITERIA)}
+    criteria = sorted(reply.criteria, key=lambda c: order[c.criterion])
+    if level is not ExamLevel.B1:
+        return criteria
+    counted = leitpunkte_grade(reply.leitpunkte_covered)
+    if criteria[0].grade != counted:
+        # The model's grade contradicts its own Leitpunkte (seen: all four covered, graded B).
+        log_event("mock_exam_writing_leitpunkte_regraded", model=criteria[0].grade, counted=counted)
+    return [criteria[0].model_copy(update={"grade": counted}), *criteria[1:]]
+
+
+def _report(reply: WritingEvaluationReply, text: str, level: ExamLevel) -> WritingReport:
     folded = _folded(text)
     quoted = [c for c in reply.corrections if _folded(c.original) in folded]
     if len(quoted) < len(reply.corrections):
         log_event("mock_exam_writing_unquoted_corrections", dropped=len(reply.corrections) - len(quoted))
-    order = {c["id"]: i for i, c in enumerate(WRITING_CRITERIA)}
     titles = {c["id"]: c["title"] for c in WRITING_CRITERIA}
-    criteria = sorted(reply.criteria, key=lambda c: order[c.criterion])
+    criteria = _criteria(reply, level)
+    bonus = bonus_allowed(criteria, level)  # stored only when it counted
     return WritingReport(
         assessed=True,
-        score=writing_points(criteria),
+        score=writing_points(
+            criteria, level, bonus_variety=reply.bonus_variety, bonus_scope=reply.bonus_scope
+        ),
         max_score=WRITING_MAX_SCORE,
         criteria=[{**c.model_dump(), "title": titles[c.criterion]} for c in criteria],
         leitpunkte_covered=reply.leitpunkte_covered,
+        bonus_variety=bonus and reply.bonus_variety,
+        bonus_scope=bonus and reply.bonus_scope,
         corrections=quoted,
         summary=reply.summary,
         improved_version=reply.improved_version,
@@ -115,7 +138,7 @@ async def evaluate_letter(
         except ValidationError as err:
             problem = str(err).splitlines()[0][:300]
         if problem is None:
-            return _report(reply, text)
+            return _report(reply, text, level)
         log_event("mock_exam_writing_schema_mismatch", attempt=attempt, problem=problem[:200])
         messages = [
             *messages[:2],

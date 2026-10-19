@@ -21,6 +21,15 @@ WRITTEN_PASS_SCORE = 135  # 60 %
 WRITING_MAX_SCORE = 45
 WRITING_GRADE_POINTS = freeze({"A": 5, "B": 3, "C": 1, "D": 0})
 WRITING_CRITERION_FACTOR = 3  # three criteria × 5 points × 3 = 45
+# B1 rating scheme: criterion I follows how many Leitpunkte are treated adequately in content
+# (4 → A, 3 → B, 2 → C, at most 1 → D); D in criterion I or III makes the whole letter 0.
+WRITING_LEITPUNKTE_GRADES = freeze({4: "A", 3: "B", 2: "C"})
+WRITING_ZERO_CRITERIA = ("leitpunkte", "formale_richtigkeit")
+# B1 bonus: +1 each for above-average linguistic variety and scope, never with full points or
+# with any criterion C or D. telc does not say what happens above 15 raw points; the cap keeps
+# the Schriftlicher Ausdruck at its 45 points, so the paper still adds up to 225.
+WRITING_BONUS_POINTS = 1
+WRITING_RAW_CAP = 15
 
 LETTERS = "abcdefghijklmno"
 TRUE_FALSE = ("r", "f")

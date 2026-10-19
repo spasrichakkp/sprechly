@@ -85,6 +85,9 @@ def _writing(view: MockSectionView) -> list[Flowable]:
         rows = [[para("Kriterium", "cell_bold"), para("Note", "cell_bold"), para("Kommentar", "cell_bold")]]
         rows += [[para(safe(c.get("title") or c.get("criterion")), "cell"), para(safe(c.get("grade")), "number"),
                   para(safe(c.get("comment", "")), "cell")] for c in report.criteria]
+        rows += [[para(f"Zusatzpunkt: {label}", "cell"), para("+1", "number"), para("", "cell")]
+                 for label, awarded in (("sprachliche Vielfalt", report.bonus_variety),
+                                        ("inhaltlicher Umfang", report.bonus_scope)) if awarded]
         story += [grid(rows, [50 * mm, 14 * mm, CONTENT_WIDTH - 64 * mm], header=True), Spacer(1, 3 * mm)]
     tasks = (view.content or {}).get("tasks", [])
     task = next((t for t in tasks if t["letter"] == view.answers.get("task", "A")), tasks[0] if tasks else None)
