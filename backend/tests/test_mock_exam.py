@@ -176,6 +176,33 @@ def test_shuffling_keeps_every_key_on_the_same_text():
         assert chosen(before, answer_key(section, original)) == chosen(after, answer_key(section, mixed))
 
 
+class FirstShuffleKeepsOrder(random.Random):
+    """The first ``keep`` shuffles leave the order as it is (all keys stay on "a")."""
+
+    def __init__(self, keep: int) -> None:
+        super().__init__(3)
+        self.keep = keep
+
+    def shuffle(self, x, *args, **kwargs):
+        if self.keep > 0:
+            self.keep -= 1
+            return
+        super().shuffle(x)
+
+
+def test_a_shuffle_never_puts_every_key_on_one_letter():
+    data = json.loads(json.dumps(VALID[MockSection.LESEN_2]))
+    for question in data["questions"]:
+        question["answer"] = "a"
+    original = content(MockSection.LESEN_2, data)
+    mixed = shuffled(original, FirstShuffleKeepsOrder(keep=5))
+    assert len({q.answer for q in mixed.questions}) > 1
+    assert content_problem(MockSection.LESEN_2, ExamLevel.B1, mixed) is None
+    view = public_content(MockSection.LESEN_2, original, ExamLevel.B1)
+    after = public_content(MockSection.LESEN_2, mixed, ExamLevel.B1)
+    assert chosen(view, answer_key(MockSection.LESEN_2, original)) == chosen(after, answer_key(MockSection.LESEN_2, mixed))
+
+
 def test_public_content_hides_keys_and_transcripts():
     for section in SECTION_ORDER:
         text = json.dumps(public_content(section, content(section), ExamLevel.B1))

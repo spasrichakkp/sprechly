@@ -31,10 +31,25 @@ def _remap(order: list[int]) -> dict[str, str]:
     return {LETTERS[old]: LETTERS[new] for new, old in enumerate(order)}
 
 
+# A shuffle that puts every key on the same letter is redone: the format check rejects it,
+# which cost a whole new Teil (five Lesen 2 questions land on one letter about 1 in 81 times).
+SPREAD_ATTEMPTS = 10
+
+
 def _shuffle_options(item: ChoiceQuestion | GapChoice, rng: random.Random) -> None:
     order = _permutation(len(item.options), rng)
     item.options = [item.options[old] for old in order]
     item.answer = _remap(order).get(item.answer, item.answer)
+
+
+def _shuffle_items(items: list[ChoiceQuestion] | list[GapChoice], rng: random.Random) -> None:
+    original = [(list(item.options), item.answer) for item in items]
+    for _ in range(SPREAD_ATTEMPTS):
+        for item, (options, answer) in zip(items, original, strict=True):
+            item.options, item.answer = list(options), answer
+            _shuffle_options(item, rng)
+        if len(items) < 2 or len({item.answer for item in items}) > 1:
+            return
 
 
 def shuffled(content: BaseModel, rng: random.Random | None = None) -> BaseModel:
@@ -60,9 +75,7 @@ def shuffled(content: BaseModel, rng: random.Random | None = None) -> BaseModel:
         for gap in content.gaps:
             gap.answer = remap.get(gap.answer, gap.answer)
     elif isinstance(content, Lesen2Content):
-        for question in content.questions:
-            _shuffle_options(question, rng)
+        _shuffle_items(content.questions, rng)
     elif isinstance(content, Sprachbausteine1Content):
-        for gap in content.gaps:
-            _shuffle_options(gap, rng)
+        _shuffle_items(content.gaps, rng)
     return content
