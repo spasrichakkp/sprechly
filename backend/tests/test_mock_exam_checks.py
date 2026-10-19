@@ -175,3 +175,32 @@ def test_hoeren_statement_must_not_copy_its_recording(statement, rejected):
     interview["statements"][7]["text"] = statement
     problem = problem_of(MockSection.HOEREN_2, interview)
     assert (problem is not None and "statement 53: copies" in problem) is rejected, problem
+
+
+# --- generation rules from the audit ---------------------------------------------------------------
+
+def prompt_for(section: MockSection) -> str:
+    return generation_prompt(section, ExamLevel.B1, "Freizeit", "en", 1, date(2026, 10, 17))
+
+
+@pytest.mark.parametrize(
+    ("section", "phrases"),
+    [
+        (MockSection.LESEN_1, ["not even a vaguer or less precise one", "No twin pairs"]),
+        (MockSection.LESEN_2, ["paraphrase the text", "never put the paragraph's key words into the question"]),
+        (MockSection.HOEREN_1, ["never about a single number, date or detail", "never copy a phrase"]),
+        (MockSection.SPRACHBAUSTEINE_1, ["not selbst/selber", "coherent from greeting to closing",
+                                         "real expectation in the sentence that is contradicted"]),
+        (MockSection.SCHREIBEN, ["consistent with the stimulus", "at least three are concrete content points",
+                                 "at most one is a general point"]),
+    ],
+)
+def test_generation_prompts_carry_the_audit_rules(section, phrases):
+    prompt = prompt_for(section)
+    for phrase in phrases:
+        assert phrase in prompt, phrase
+    assert "Never reject an option with a rule the sentence already meets" in prompt
+
+
+def test_schreiben_prompt_no_longer_suggests_a_meta_leitpunkt():
+    assert "Grund für Ihr Schreiben" not in prompt_for(MockSection.SCHREIBEN)

@@ -62,13 +62,18 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
             "short headlines (3–8 words): five fit exactly one text each by its MAIN IDEA, paraphrased (a "
             "headline never repeats the place names or key nouns of its text, so it cannot be matched by "
             "spotting a word); five are plausible distractors that reuse words or details of the texts but do "
-            "not state their main idea. "
+            "not state the main idea of ANY text. No distractor may be a true summary of any text, not even a "
+            "vaguer or less precise one. No twin pairs: never give a right headline a near-copy distractor (the "
+            "task would become 'pick the more specific one'); every headline says something different. "
             "answer = the letter of the matching headline in your list (a = first headline)."
         ),
         MockSection.LESEN_2: lambda: (
             f"One {spec['kinds']}, {length}, with a title. Five questions in the order of the text, each "
             "with three options; exactly one is supported by the text, the two distractors use words from "
-            "the text but say something it does not say. evidence = the sentence of the text that decides it, "
+            "the text but say something it does not say. Questions and options paraphrase the text: never copy "
+            "a phrase of the text into an option, and never put the paragraph's key words into the question "
+            "(a season, a temperature, a place such as 'im Frühjahr', 'bei über dreißig Grad'), so the place in "
+            "the text cannot be found by word search. evidence = the sentence of the text that decides it, "
             "copied exactly."
         ),
         MockSection.LESEN_3: lambda: (
@@ -86,7 +91,11 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
             f"kind (e.g. {{obwohl|weil|damit}}, {{dem|den|des}}). Test grammar: {spec['targets']}. "
             "Exactly one option is grammatically and logically correct. "
             "Before answering, read the whole sentence with each option: the key must sound natural to a native "
-            "speaker (a relative clause about a whole clause takes 'was'), the other two must be clearly wrong."
+            "speaker (a relative clause about a whole clause takes 'was'), the other two must be clearly wrong "
+            "(ungrammatical or illogical in THIS sentence). A variant that is also correct is never a wrong option "
+            "(not selbst/selber, not a register or style variant). The letter is coherent from greeting to "
+            "closing: everything it refers to (an invitation, an order, a date) is introduced first. A concessive "
+            "gap (obwohl, trotzdem) needs a real expectation in the sentence that is contradicted."
         ),
         MockSection.SPRACHBAUSTEINE_2: lambda: (
             f"A {spec['kinds']} of {length} with twelve gaps, each standing for ONE word and spread over the "
@@ -101,25 +110,32 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
         MockSection.HOEREN_1: lambda: (
             f"Five {spec['kinds']}, {length} each, one speaker (\"Sprecherin\" or \"Sprecher\") per clip, "
             "different topics within the theme. One statement per clip about its MAIN message (global "
-            "understanding), in the same order. Mix richtig and falsch (2 or 3 of each)."
+            "understanding), never about a single number, date or detail (detail items belong in Hören Teil 3), "
+            "in the same order. Paraphrase: never copy a phrase of the recording into a statement. Mix richtig "
+            "and falsch (2 or 3 of each)."
         ),
         MockSection.HOEREN_2: lambda: (
             f"One {spec['kinds']}: a host and a guest of the other gender (voices female and male), "
             f"{length} in total, natural spoken German with short turns (2–4 sentences each). Ten statements "
-            "about details, in the order of the interview; 4–6 of them richtig."
+            "about details, in the order of the interview, paraphrased (never a phrase copied from the "
+            "interview); 4–6 of them richtig."
         ),
         MockSection.HOEREN_3: lambda: (
             f"Five {spec['kinds']}, {length} each, one speaker per clip; each contains one concrete piece of "
             "information (time, platform, price, phone number, new date). One statement per clip about "
-            "that detail, in the same order. Mix richtig and falsch (2 or 3 of each)."
+            "that detail, in other words than the recording, in the same order. Mix richtig and falsch "
+            "(2 or 3 of each)."
         ),
         MockSection.SCHREIBEN: lambda: (
             f"{spec['tasks']} writing task(s) for {spec['kinds']}"
             + (", two different text types (A and B), the learner chooses one" if spec["tasks"] > 1 else "")
             + ". situation = the stimulus in German (a letter or e-mail received, an ad, a notice) of 40–120 "
-            "words; task = what to write and to whom; exactly four Leitpunkte (short German phrases, e.g. "
-            "'Grund für Ihr Schreiben'); formality = what the recipient needs. Never invent details about the "
-            "learner (no name, age, home country)."
+            "words; task = what to write and to whom, consistent with the stimulus (if the stimulus confirms a "
+            "registration, the learner is registered, not just interested); exactly four Leitpunkte (short German "
+            "phrases): at least three are concrete content points the letter must deal with (for a music course "
+            "e.g. 'Ratenzahlung', 'Instrument mitbringen oder leihen', 'Parkplätze', 'erste Stunde verpasst'), at "
+            "most one is a general point about the letter itself; formality = what the recipient needs. Never "
+            "invent details about the learner (no name, age, home country)."
         ),
     }
     return rules[section]()
@@ -142,7 +158,9 @@ def generation_prompt(
         "prefer relative time (\"nächstes Jahr\", \"bis Ende des Jahres\", \"ab Herbst\").\n"
         f"Task rules: {_rules(section, level, no_match)}\n"
         f"Every explanation: one or two sentences in {notes}, quoting the German words that decide the "
-        "answer. Never name an option by its letter (the options are shuffled later).\n"
+        "answer and giving the actual reason in this sentence. Never reject an option with a rule the sentence "
+        "already meets (if the clause is already verb-final, 'needs verb-final' is not the reason). Never name "
+        "an option by its letter (the options are shuffled later).\n"
         f"Return JSON only, in exactly this shape:\n{_SHAPES[section]}"
     )
 
