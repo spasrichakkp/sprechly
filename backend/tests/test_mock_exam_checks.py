@@ -8,6 +8,7 @@ import pytest
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
 from app.services.mock_exam.checks import content_problem
+from app.services.mock_exam.copying import places, shared_run
 from app.services.mock_exam.prompts import generation_prompt
 from tests.test_mock_exam import VALID, content, words
 
@@ -59,3 +60,118 @@ def test_every_text_field_is_checked_and_without_a_year_nothing_is():
 def test_the_generator_is_told_the_date():
     prompt = generation_prompt(MockSection.LESEN_1, ExamLevel.B1, "Umwelt", "en", 0, date(2026, 10, 17))
     assert "Today is 17.10.2026" in prompt and "a year before 2026" in prompt
+
+
+# --- copied wording (audit evidence → rejected; a paraphrase → passes) ---------------------------
+
+def data_of(section: MockSection) -> dict:
+    return json.loads(json.dumps(VALID[section]))
+
+
+def problem_of(section: MockSection, data: dict) -> str | None:
+    return content_problem(section, ExamLevel.B1, content(section, data), 2026)
+
+
+def test_shared_run_quotes_the_longest_copied_run_as_written():
+    article = "Im Sommer, sagt Herr Kaya, trinkt er viel Wasser und macht öfter Pause."
+    assert shared_run("Er trinkt viel Wasser und macht öfter Pause.", article, 5) == "viel Wasser und macht öfter Pause"
+    # Punctuation does not break a run: "sagt Herr Kaya, trinkt er …" holds the whole option.
+    assert shared_run("Herr Kaya trinkt er viel Wasser und macht öfter Pause", article, 5) == (
+        "Herr Kaya trinkt er viel Wasser und macht öfter Pause"
+    )
+    assert shared_run("Er trinkt genug und ruht sich aus.", article, 5) is None
+    assert shared_run("Ab 12,50 Euro pro Kurs", "Der Kurs kostet ab 12,50 Euro pro Kurs.", 5) == "Ab 12 50 Euro pro Kurs"
+
+
+def test_places_know_cities_their_adjectives_and_skip_everyday_words():
+    assert places("Die Münchner Verkehrsbetriebe und der Kanton St. Gallen") == {"München": "Münchner", "St. Gallen": "St. Gallen"}
+    assert places("Neues aus Baden-Württemberg und Freiburg") == {"Baden-Württemberg": "Baden-Württemberg", "Freiburg": "Freiburg"}
+    assert places("Gesundes Essen in der Halle, ein Zug und ein Hammer") == {}
+    assert places("Göttinger Studenten") == {"Göttingen": "Göttinger"}
+
+
+@pytest.mark.parametrize(
+    ("headline", "rejected"),
+    [
+        ("Neue App für den ÖPNV in München startet im Herbst", True),
+        ("Münchner Fahrgäste bekommen eine neue App", True),
+        ("Fahrpläne bald auf dem Handy", False),
+        ("Neue App für Fahrgäste in Berlin", False),  # a place the text does not name is a paraphrase
+    ],
+)
+def test_lesen_1_headline_must_not_name_the_place_of_its_text(headline, rejected):
+    data = data_of(MockSection.LESEN_1)
+    data["texts"][0]["text"] = words(50) + " Ab Herbst können Fahrgäste in München Tickets mit einer App kaufen."
+    data["headlines"][3] = headline  # text 1's answer is d
+    problem = problem_of(MockSection.LESEN_1, data)
+    assert (problem is not None and "text 1" in problem and "place" in problem) is rejected, problem
+
+
+def test_a_distractor_headline_may_name_the_place():
+    data = data_of(MockSection.LESEN_1)
+    data["texts"][0]["text"] = words(50) + " In München gibt es eine neue App."
+    data["headlines"][9] = "München baut eine neue U-Bahn"  # j is no text's answer
+    assert problem_of(MockSection.LESEN_1, data) is None
+
+
+ARTICLE = words(300) + " Im Sommer, sagt er, trinkt Herr Kaya viel Wasser und macht öfter Pause. " + words(40, "Satz")
+
+
+@pytest.mark.parametrize(
+    ("options", "fragment"),
+    [
+        (["trinkt viel Wasser und macht öfter Pause.", "arbeitet nur nachts.", "bleibt zu Hause."],
+         "question 6: the correct option copies 'viel Wasser und macht öfter Pause'"),
+        (["achtet darauf, genug zu trinken.", "trinkt Herr Kaya viel Wasser und macht öfter Pause.", "bleibt."],
+         "question 6: a wrong option copies 'trinkt Herr Kaya viel Wasser und macht öfter Pause'"),
+        (["achtet darauf, genug zu trinken.", "trinkt viel Wasser und arbeitet.", "bleibt zu Hause."], None),
+    ],
+)
+def test_lesen_2_options_must_paraphrase_the_article(options, fragment):
+    data = data_of(MockSection.LESEN_2)
+    data["text"] = ARTICLE
+    data["questions"][0].update(options=options, answer="a")
+    problem = problem_of(MockSection.LESEN_2, data)
+    assert (problem is None) if fragment is None else (problem is not None and fragment in problem), problem
+
+
+AD = {"title": "Kochkurs für Anfänger", "text": "Jeden Dienstagabend in München kochen wir gemeinsam einfache "
+      "Gerichte aus aller Welt. Kosten: 15 Euro pro Abend, alle Zutaten inklusive. Anmeldung per E-Mail."}
+
+
+@pytest.mark.parametrize(
+    ("situation", "fragment"),
+    [
+        ("Frau Weber sucht einen Kochkurs für Anfänger.", "situation 11: repeats 'Kochkurs für Anfänger'"),
+        ("Frau Weber will kochen lernen, der Kurs soll jeden Dienstagabend in München sein.",
+         "situation 11: copies 'jeden Dienstagabend in München'"),
+        ("Frau Weber kann noch nicht kochen und hat nur dienstags nach der Arbeit Zeit.", None),
+    ],
+)
+def test_lesen_3_situation_must_not_copy_its_ad(situation, fragment):
+    data = data_of(MockSection.LESEN_3)
+    data["ads"][0] = AD
+    data["situations"][0].update(text=situation, answer="a")
+    problem = problem_of(MockSection.LESEN_3, data)
+    assert (problem is None) if fragment is None else (problem is not None and fragment in problem), problem
+
+
+@pytest.mark.parametrize(
+    ("statement", "rejected"),
+    [
+        ("Immer weniger Menschen nehmen im Supermarkt eine Plastiktüte.", True),
+        ("Kunden kaufen seltener Tüten aus Plastik.", False),
+    ],
+)
+def test_hoeren_statement_must_not_copy_its_recording(statement, rejected):
+    data = data_of(MockSection.HOEREN_1)
+    data["clips"][2]["lines"][0]["text"] = words(45) + " Immer weniger Menschen nehmen im Supermarkt eine Plastiktüte mit."
+    data["statements"][2]["text"] = statement
+    problem = problem_of(MockSection.HOEREN_1, data)
+    assert (problem is not None and "statement 43: copies" in problem) is rejected, problem
+
+    interview = data_of(MockSection.HOEREN_2)
+    interview["clips"][0]["lines"][5]["text"] += " Immer weniger Menschen nehmen im Supermarkt eine Plastiktüte mit."
+    interview["statements"][7]["text"] = statement
+    problem = problem_of(MockSection.HOEREN_2, interview)
+    assert (problem is not None and "statement 53: copies" in problem) is rejected, problem

@@ -3,7 +3,8 @@
 The generator's JSON is rejected (and retried with the problem as feedback) when the
 counts, answer letters, gap markers or text lengths do not match ``content/telc_written``.
 Lengths are checked loosely (the model is told the exact range), counts exactly. Every
-Teil is also checked for plans or deadlines in a year that has already passed.
+Teil is also checked for plans or deadlines in a year that has already passed and for
+items that copy the words that answer them (``copying.py``).
 """
 
 import re
@@ -24,6 +25,7 @@ from app.schemas.mock_exam import (
     Sprachbausteine2Content,
 )
 from app.services.mock_exam.calls import log_event
+from app.services.mock_exam.copying import copy_problem
 
 _WORD = re.compile(r"[0-9A-Za-zÄÖÜäöüß]+(?:[-'’][0-9A-Za-zÄÖÜäöüß]+)*")
 _GAP = re.compile(r"\[(\d{1,2})\]")
@@ -236,5 +238,13 @@ def stale_year_problem(content: BaseModel, year: int) -> str | None:
 
 
 def content_problem(section: MockSection, level: ExamLevel, content: BaseModel, year: int | None = None) -> str | None:
-    """The first problem of a Teil; ``year`` (the paper's) also checks for stale plans and deadlines."""
-    return _first(_CHECKS[section](content, level), stale_year_problem(content, year) if year else None)
+    """The first problem of a Teil: format, then (with the paper's ``year``) stale dates, then copied wording.
+
+    Checked in that order and lazily, so a Teil with the wrong counts is not also logged as copying.
+    """
+    checks: tuple[Callable[[], str | None], ...] = (
+        lambda: _CHECKS[section](content, level),
+        lambda: stale_year_problem(content, year) if year else None,
+        lambda: copy_problem(section, content),
+    )
+    return next((problem for check in checks if (problem := check())), None)
