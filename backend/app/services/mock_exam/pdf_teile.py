@@ -178,10 +178,11 @@ def _schreiben(view: MockSectionView) -> list[Flowable]:
             para("Schreiben Sie etwas zu allen vier Punkten:", "cell_bold"),
             *[bullet(safe(point)) for point in task["leitpunkte"]],
         ]
-    words = content.get("min_words")
+    words = content.get("min_words")  # None at B1: telc gives no word count
     choose = "Wählen Sie Aufgabe A oder B. " if len(tasks) > 1 else ""
+    target = f"Ziel: etwa {words} Wörter. " if words else ""
     story += [CondPageBreak(90 * mm), para("Ihr Text", "h3"),
-              para(f"{choose}Ziel: etwa {words} Wörter. Vergessen Sie Ort, Datum, Anrede und Gruß nicht.", "small"),
+              para(f"{choose}{target}Vergessen Sie Ort, Datum, Anrede und Gruß nicht.", "small"),
               Spacer(1, 4 * mm), WritingLines(24)]
     return story
 

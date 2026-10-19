@@ -184,6 +184,15 @@ test('a practice Teil: create, prepare, autosave with revisions, submit, results
   assert.equal(storage.getItem(DRAFT_KEY), null);
 });
 
+test('the B1 word meter counts words without a target; B2 keeps its target', () => {
+  const view = exam(async () => ({ ok: true, status: 200, json: async () => ({}) }));
+  const b1 = view.wordCountHTML('Liebe Frau Beck, ich komme gern.', null);
+  assert.match(b1, /6 Wörter/);
+  assert.doesNotMatch(b1, /Ziel|mx-wordmeter-track/);
+  assert.equal(view.wordCountText('ein zwei drei', null), '3 Wörter');
+  assert.match(view.wordCountHTML('ein zwei', 150), /Ziel: etwa 150/);
+});
+
 test('the Schreiben result shows a bonus point only when it was awarded', () => {
   assert.deepEqual(writingBonuses({ bonus_variety: true, bonus_scope: false }), ['sprachliche Vielfalt']);
   assert.deepEqual(writingBonuses({}), []); // a report saved before bonus points existed

@@ -392,7 +392,7 @@ async def test_format_mismatch_is_sent_back_with_the_problem(client, monkeypatch
 async def test_writing_is_rated_by_telc_criteria_with_quoted_corrections(client, fake_model, learner_openrouter_key):
     await client.post("/api/mira/mock-exam/papers", json={"id": "p-write", "mode": "practice", "sections": ["schreiben"]})
     view = (await client.post("/api/mira/mock-exam/papers/p-write/sections/schreiben/prepare")).json()
-    assert view["content"]["tasks"][0]["letter"] == "A" and view["content"]["min_words"] == 80
+    assert view["content"]["tasks"][0]["letter"] == "A" and view["content"]["min_words"] is None  # no B1 target
     letter = "Liebe Anna, danke für deinen Brief. Gestern ich habe gegeht ins Kino " + words(60, "und")
     result = (await client.post("/api/mira/mock-exam/papers/p-write/submit", json={
         "sections": ["schreiben"], "answers": {"schreiben": {"revision": 1, "answers": {"task": "A", "text": letter}}},

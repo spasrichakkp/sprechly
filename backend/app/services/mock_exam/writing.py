@@ -11,7 +11,13 @@ import re
 
 from pydantic import ValidationError
 
-from app.content.telc_written import GENERATION, WRITING_CRITERIA, WRITING_GRADES, WRITING_MAX_SCORE
+from app.content.telc_written import (
+    GENERATION,
+    WRITING_B1_DESCRIPTORS,
+    WRITING_CRITERIA,
+    WRITING_GRADES,
+    WRITING_MAX_SCORE,
+)
 from app.core.config import settings
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
@@ -37,16 +43,67 @@ def _criteria_text() -> str:
     return "\n".join(f"- {c['id']} ({c['title']}): {c['look_for']}" for c in WRITING_CRITERIA)
 
 
-def evaluation_prompt(level: ExamLevel, task: WritingTask, explanation_language: str) -> str:
-    notes = "simple German" if explanation_language == "de" else language_name(explanation_language)
-    min_words = GENERATION[level][MockSection.SCHREIBEN]["min_words"]
-    grades = ", ".join(f"{grade} = {meaning}" for grade, meaning in WRITING_GRADES.items())
+def _b1_criteria_text() -> str:
+    lines = []
+    for criterion in WRITING_CRITERIA:
+        d = WRITING_B1_DESCRIPTORS[criterion["id"]]
+        grades = "; ".join(f"{grade} = {d[grade]}" for grade in "ABCD")
+        lines.append(f"- {criterion['id']} ({criterion['title']}): {d['covers']}. {grades}.")
+    return "\n".join(lines)
+
+
+def _task_text(level: ExamLevel, task: WritingTask) -> str:
     leitpunkte = "\n".join(f"{i}. {point}" for i, point in enumerate(task.leitpunkte, start=1))
     return (
         f"You are a certified telc Deutsch {level.value} rater marking the Schriftlicher Ausdruck of a mock exam. "
         "Rate fairly by the telc criteria at this level; this is practice, not an official result.\n"
         f"Task ({task.formality}): {task.title}\nSituation: {task.situation}\nAuftrag: {task.task}\n"
-        f"Leitpunkte:\n{leitpunkte}\nExpected length: at least about {min_words} words.\n"
+        f"Leitpunkte:\n{leitpunkte}\n"
+    )
+
+
+def _b1_prompt(task: WritingTask, notes: str) -> str:
+    """telc B1: no length target, criterion I counted from the Leitpunkte, bonus points."""
+    return (
+        _task_text(ExamLevel.B1, task)
+        + f"Criteria, each graded A–D:\n{_b1_criteria_text()}\n"
+        "Rules:\n"
+        "- leitpunkte_covered: true only when that Leitpunkt is treated adequately in content, not merely "
+        "touched. Example: for 'Fragen zum Instrument' the sentence 'Ich habe eine Gitarre gekauft' is not a "
+        "question about the instrument, so it is false. Grade criterion I by the count of true values.\n"
+        "- Criterion II: name in its comment a missing date line, a missing Anrede or a missing Gruß. In a "
+        "halbformell letter both 'Liebe Frau …' and 'Sehr geehrte Frau …' (and 'Herr') are acceptable: do not "
+        "mark either down. Judge register by the task's formality.\n"
+        "- Criterion III: judge how far the errors impair understanding, as described above.\n"
+        "- bonus_variety: true only for clearly above-average variety of vocabulary and structures for B1. "
+        "bonus_scope: true only when the content is clearly richer than the Leitpunkte require. Both false when "
+        "any criterion is C or D or every criterion is A.\n"
+        "- corrections: up to 8 of the most important errors; original = the learner's exact words copied from "
+        "the letter, corrected = those words corrected with the SAME meaning (if the learner wrote 'wegen meinem "
+        "Studium muss ich Geld sparen', never turn it into spending less on the studies).\n"
+        "- improved_version: a model letter at B1 built from the learner's letter. Fix every error; use "
+        "idiomatic standard German a native speaker would write (no stiff or literal phrases such as 'Danach "
+        "frage ich zur Bezahlung' or 'Ich bitte Sie vielmals'); keep the learner's meaning and ideas; start with "
+        "a date line; keep a suitable Anrede and Gruß; treat every Leitpunkt adequately, adding only what that "
+        "needs (turn a mere mention into the question or information the Leitpunkt asks for).\n"
+        f"comment, explanation and summary in {notes}.\n"
+        "Return JSON only: {\"criteria\": [{\"criterion\": \"leitpunkte\"|\"kommunikative_gestaltung\"|"
+        "\"formale_richtigkeit\", \"grade\": \"A\"|\"B\"|\"C\"|\"D\", \"comment\": str} × 3], "
+        f"\"leitpunkte_covered\": [bool × {len(task.leitpunkte)}], \"bonus_variety\": bool, \"bonus_scope\": bool, "
+        "\"corrections\": [{\"original\": str, \"corrected\": str, \"explanation\": str}], \"summary\": str, "
+        "\"improved_version\": str}"
+    )
+
+
+def evaluation_prompt(level: ExamLevel, task: WritingTask, explanation_language: str) -> str:
+    notes = "simple German" if explanation_language == "de" else language_name(explanation_language)
+    if level is ExamLevel.B1:
+        return _b1_prompt(task, notes)
+    min_words = GENERATION[level][MockSection.SCHREIBEN]["min_words"]
+    grades = ", ".join(f"{grade} = {meaning}" for grade, meaning in WRITING_GRADES.items())
+    return (
+        _task_text(level, task)
+        + f"Expected length: at least about {min_words} words.\n"
         f"Criteria, each graded A–D ({grades}):\n{_criteria_text()}\n"
         "Rules: a Leitpunkt counts as covered only with relevant content; missing Anrede/Gruß or the wrong "
         "register lowers criterion II; for III judge how far errors hinder understanding at this level. "

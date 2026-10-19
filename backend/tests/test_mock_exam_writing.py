@@ -4,10 +4,17 @@ import json
 
 import pytest
 
+from app.content.telc_written import instruction_for
 from app.models.mira import ExamLevel
-from app.schemas.mock_exam import WritingCriterionGrade, WritingEvaluationReply, WritingReport
+from app.models.mock_exam import MockSection
+from app.schemas.mock_exam import (
+    WritingCriterionGrade,
+    WritingEvaluationReply,
+    WritingReport,
+    WritingTask,
+)
 from app.services.mock_exam.scoring import leitpunkte_grade, writing_points
-from app.services.mock_exam.writing import _report
+from app.services.mock_exam.writing import _report, evaluation_prompt
 
 CRITERIA = ("leitpunkte", "kommunikative_gestaltung", "formale_richtigkeit")
 
@@ -89,3 +96,29 @@ def test_a_report_saved_before_bonus_points_still_loads():
     assert WritingEvaluationReply.model_validate({
         "criteria": [c.model_dump() for c in grades("A", "A", "A")], "leitpunkte_covered": [True] * 4,
     }).bonus_scope is False
+
+
+TASK = WritingTask(
+    title="Gitarrenkurs", situation="Die Musikschule hat Ihre Anmeldung bestätigt.", task="Schreiben Sie der Lehrerin.",
+    leitpunkte=["Ratenzahlung", "Instrument", "Parkplatz", "erste Stunde verpasst"], formality="halbformell",
+)
+
+
+def test_b1_rater_prompt_follows_the_telc_b1_criteria():
+    prompt = evaluation_prompt(ExamLevel.B1, TASK, "en")
+    assert "Expected length" not in prompt and "words" not in prompt.split("Rules:")[0]  # telc B1 sets no length
+    assert "adequately in content" in prompt and "Ich habe eine Gitarre gekauft" in prompt  # covered, not mentioned
+    assert "date line" in prompt and "'Liebe Frau …' and 'Sehr geehrte Frau …'" in prompt
+    assert "SAME meaning" in prompt and '"bonus_variety": bool' in prompt
+    assert "errors at central points that considerably impair understanding" in prompt
+
+
+def test_b2_rater_prompt_keeps_its_length_and_has_no_bonus():
+    prompt = evaluation_prompt(ExamLevel.B2, TASK, "en")
+    assert "Expected length: at least about 150 words" in prompt and "bonus" not in prompt
+
+
+def test_b1_schreiben_instruction_has_no_word_count_but_names_what_telc_asks_for():
+    b1 = instruction_for(MockSection.SCHREIBEN, ExamLevel.B1)
+    assert "Wörter" not in b1 and all(word in b1 for word in ("vier Leitpunkte", "Reihenfolge", "Datum", "Anrede", "Schluss"))
+    assert "150 Wörter" in instruction_for(MockSection.SCHREIBEN, ExamLevel.B2)

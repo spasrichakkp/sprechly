@@ -56,9 +56,11 @@ export const schreiben = {
       { label: 'Aufgabe', html: brief }, { label: 'Ihr Text', html: editor });
   },
 
+  /* telc B1 sets no word count (min_words is null): then only the live count, no target. */
   wordCountHTML(text, minWords) {
     const words = countWords(text);
-    const share = minWords ? Math.min(100, Math.round((words / minWords) * 100)) : 100;
+    if (!minWords) return `<span class="mx-wordmeter-text">${words} Wörter</span>`;
+    const share = Math.min(100, Math.round((words / minWords) * 100));
     const reached = words >= minWords;
     return `<span class="mx-wordmeter-track" aria-hidden="true"><span class="mx-wordmeter-fill${reached ? ' is-done' : ''}" style="width:${share}%"></span></span>
       <span class="mx-wordmeter-text">${words} Wörter ${reached ? '✓' : `· Ziel: etwa ${minWords}`}</span>`;
@@ -67,6 +69,7 @@ export const schreiben = {
   /* Kept for callers that want plain text (tests, screen readers). */
   wordCountText(text, minWords) {
     const words = countWords(text);
+    if (!minWords) return `${words} Wörter`;
     return `${words} Wörter ${words >= minWords ? '✓' : `(Ziel: mindestens etwa ${minWords})`}`;
   },
 

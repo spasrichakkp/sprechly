@@ -106,9 +106,11 @@ SECTIONS: Mapping[MockSection, Mapping[str, Any]] = freeze({
         "title": "Schriftlicher Ausdruck", "skill": "schreiben", "focus": "Brief / E-Mail",
         "first": 0, "items": 0, "points": 0.0, "answers": "",
         "instruction": {
-            "B1": "Schreiben Sie einen Brief oder eine E-Mail. Schreiben Sie etwas zu allen vier "
-                  "Leitpunkten. Achten Sie auf die passende Reihenfolge, eine Einleitung und einen "
-                  "Schluss. Vergessen Sie nicht Datum, Anrede und Gruß.",
+            # No word count: telc B1 gives none (80 words is a Goethe figure).
+            "B1": "Schreiben Sie einen Brief oder eine E-Mail und gehen Sie auf alle vier Leitpunkte "
+                  "ein. Bringen Sie die Punkte in eine sinnvolle Reihenfolge. Beginnen Sie mit Datum "
+                  "und Anrede, schreiben Sie eine passende Einleitung und beenden Sie den Text mit "
+                  "einem passenden Schluss und Gruß.",
             "B2": "Wählen Sie eine der beiden Aufgaben (A oder B) und schreiben Sie einen Brief "
                   "(mindestens 150 Wörter). Gehen Sie auf alle Leitpunkte ein und achten Sie auf "
                   "eine passende Einleitung, Reihenfolge und einen passenden Schluss.",
@@ -134,7 +136,8 @@ GENERATION: Mapping[ExamLevel, Mapping[MockSection, Mapping[str, Any]]] = freeze
                                "words": (550, 800)},
         MockSection.HOEREN_3: {"kinds": "announcements (station, shop, radio) and answering-machine messages",
                                "words": (35, 70)},
-        MockSection.SCHREIBEN: {"kinds": "a personal or semi-formal letter / e-mail", "tasks": 1, "min_words": 80},
+        # min_words None: telc B1 sets no length; the learner is never shown a target.
+        MockSection.SCHREIBEN: {"kinds": "a personal or semi-formal letter / e-mail", "tasks": 1, "min_words": None},
     },
     ExamLevel.B2: {
         MockSection.LESEN_1: {"kinds": "short newspaper reports on society, work, science or culture",
@@ -188,6 +191,29 @@ WRITING_CRITERIA = freeze([
 
 WRITING_GRADES = freeze({
     "A": "fully appropriate", "B": "largely appropriate", "C": "partly appropriate", "D": "hardly or not appropriate",
+})
+
+# B1: what each criterion covers and what each grade means, paraphrasing the telc B1 rating
+# scheme (Bewertungskriterien of the Übungstest). B2 keeps WRITING_CRITERIA / WRITING_GRADES.
+WRITING_B1_DESCRIPTORS = freeze({
+    "leitpunkte": {
+        "covers": "how many of the four Leitpunkte are treated adequately in content (not merely mentioned)",
+        "A": "all four", "B": "three", "C": "two", "D": "one or none (the whole letter then scores 0)",
+    },
+    "kommunikative_gestaltung": {
+        "covers": "a sensible order of the Leitpunkte; sentences linked to each other; wording that suits "
+                  "the content and the recipient; Adressatenbezug, which includes the date, the Anrede and "
+                  "the Gruß / closing formula",
+        "A": "appropriate in every respect", "B": "largely appropriate, small weaknesses",
+        "C": "clear weaknesses in several respects", "D": "hardly appropriate",
+    },
+    "formale_richtigkeit": {
+        "covers": "syntax, morphology (endings, forms) and spelling",
+        "A": "no errors or only isolated ones",
+        "B": "errors that do not impair understanding",
+        "C": "errors at central points that considerably impair understanding",
+        "D": "so many errors that the text is hardly understandable (the whole letter then scores 0)",
+    },
 })
 
 

@@ -90,6 +90,14 @@ async def test_hoeren_titles_stay_neutral_in_the_candidate_part_even_after_scori
 
 
 @pytest.mark.asyncio
+async def test_b1_schreiben_pdf_names_no_word_target(client, fake_model, learner_openrouter_key, readable_pdf):  # noqa: F811
+    await client.post(f"{BASE}", json={"id": "p-pdf-write", "mode": "practice", "sections": ["schreiben"]})
+    await client.post(f"{BASE}/p-pdf-write/sections/schreiben/prepare")
+    pdf = (await client.get(f"{BASE}/p-pdf-write/export/pdf")).content
+    assert b"Anrede und Gru" in pdf and b"Ziel" not in pdf
+
+
+@pytest.mark.asyncio
 async def test_full_paper_audio_waits_for_the_hand_in(client, fake_model, learner_openrouter_key):  # noqa: F811
     await client.post(f"{BASE}", json={"id": "p-full-audio", "mode": "full"})
     await client.post(f"{BASE}/p-full-audio/sections/hoeren_1/prepare")
