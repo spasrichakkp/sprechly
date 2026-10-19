@@ -10,6 +10,7 @@ import json
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.content.telc_written import SECTIONS, item_numbers, plays_for
@@ -43,7 +44,7 @@ from app.schemas.mock_exam import (
 from app.services.learner.api_keys import MISSING_KEY_MESSAGE, learner_openrouter_key
 from app.services.llm.openrouter import model_chain
 from app.services.mock_exam.audio import clip_cache_key, render_clip
-from app.services.mock_exam.calls import MockExamError
+from app.services.mock_exam.calls import MockExamError, log_event
 from app.services.mock_exam.generation import generate_section
 from app.services.mock_exam.papers import (
     finish_if_complete,
@@ -53,11 +54,13 @@ from app.services.mock_exam.papers import (
     section_view,
 )
 from app.services.mock_exam.scoring import answer_key, score_answers
+from app.services.mock_exam.variety import paper_context
 from app.services.mock_exam.writing import evaluate_letter
 
 TOO_MANY_PLAYS = "Diesen Hörtext hast du schon so oft gehört, wie es in der Prüfung erlaubt ist."
 EXTRA_FETCHES = 1  # one more download than plays, for a dropped connection
 _locks: dict[str, asyncio.Lock] = {}
+WAIT_FOR_TEIL = 150.0  # seconds Sprachbausteine 2 waits for Teil 1 being written, then goes on without it
 
 
 @asynccontextmanager
@@ -67,6 +70,34 @@ async def _lock(name: str) -> AsyncIterator[None]:
         yield
     if not lock.locked() and _locks.get(name) is lock:
         _locks.pop(name, None)
+
+
+async def _wait_while_written(name: str) -> None:
+    """Until the Teil behind lock ``name`` is written, if it is being written now (at most WAIT_FOR_TEIL)."""
+    lock = _locks.get(name)
+    if lock is None or not lock.locked():
+        return
+    try:
+        await asyncio.wait_for(lock.acquire(), WAIT_FOR_TEIL)
+    except TimeoutError:
+        log_event("mock_exam_wait_for_teil_timeout", lock=name)
+        return
+    lock.release()
+
+
+async def _written_teile(
+    db: AsyncSession, rows: list[MockExamSection], current: MockExamSection
+) -> list[tuple[MockSection, BaseModel]]:
+    """The paper's other Teile as stored now (another request may have written them meanwhile)."""
+    written = []
+    for other in rows:
+        if other is current:
+            continue
+        await db.refresh(other)
+        content = section_content(other)
+        if content is not None:
+            written.append((other.section, content))
+    return written
 
 
 def _row(rows: list[MockExamSection], section: MockSection) -> MockExamSection:
@@ -99,17 +130,22 @@ async def prepare_section(
     if row.status is not MockExamSectionStatus.PENDING:
         return section_view(paper, row)
     await db.commit()  # no open read while waiting for a parallel generation
+    if section is MockSection.SPRACHBAUSTEINE_2:  # so it can avoid what Teil 1 tests
+        await _wait_while_written(f"{paper_id}:{MockSection.SPRACHBAUSTEINE_1.value}")
     async with _lock(f"{paper_id}:{section.value}"):
         await db.refresh(row)
         if row.status is not MockExamSectionStatus.PENDING:
             return section_view(paper, row)
         api_key = await learner_openrouter_key(db, user_id)
         level, theme, today = paper.level, row.theme, paper.started_at.date()  # the date the PDF prints
+        context = paper_context(section, await _written_teile(db, rows, row))
         await db.commit()  # end the read before the model calls
         if not api_key:
             raise ForbiddenError(MISSING_KEY_MESSAGE)
         try:
-            content = await generate_section(section, level, theme, explanation_language, api_key, today)
+            content = await generate_section(
+                section, level, theme, explanation_language, api_key, today, context
+            )
         except MockExamError as err:
             # The learner's key or credit (403): the browser shows it once and stops asking.
             raise (ForbiddenError if err.account else ServiceUnavailableError)(err.detail) from err

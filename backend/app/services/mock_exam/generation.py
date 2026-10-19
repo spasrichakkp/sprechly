@@ -29,6 +29,7 @@ from app.services.mock_exam.calls import UNCLEAR, MockExamError, attempt_model, 
 from app.services.mock_exam.checks import content_problem
 from app.services.mock_exam.prompts import generation_message, generation_prompt, repair_message
 from app.services.mock_exam.shuffle import shuffled
+from app.services.mock_exam.variety import PaperContext
 from app.services.mock_exam.verification import ambiguous, disagreements, solve
 
 ATTEMPTS = 3
@@ -118,16 +119,18 @@ async def generate_section(
     explanation_language: str,
     api_key: str,
     today: date,
+    context: PaperContext | None = None,
     rng: random.Random | None = None,
 ) -> BaseModel:
     """A Teil that follows the telc format and whose keys a blind solver confirmed.
 
     ``today`` is the paper's date: the generator is told it, and plans or deadlines in a
-    year before it are rejected (a 2026 paper once said "bis 2025").
+    year before it are rejected (a 2026 paper once said "bis 2025"). ``context`` names what
+    the paper's other Teile already use (people, towns, structures tested).
     """
     rng = rng or random.SystemRandom()
     no_match = rng.randint(*GENERATION[level][section]["no_match"]) if section is MockSection.LESEN_3 else 0
-    system = generation_prompt(section, level, theme, explanation_language, no_match, today)
+    system = generation_prompt(section, level, theme, explanation_language, no_match, today, context)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": generation_message(section)}]
     for _ in range(FRESH_TEILE):
         content = await _validated(section, level, messages, api_key, rng, today)

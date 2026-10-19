@@ -12,6 +12,7 @@ from app.content.telc_written import GENERATION, SECTIONS, item_numbers
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
 from app.services.learner.identity import language_name
+from app.services.mock_exam.variety import PaperContext
 
 _SHAPES: dict[MockSection, str] = {
     MockSection.LESEN_1: (
@@ -142,12 +143,20 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
 
 
 def generation_prompt(
-    section: MockSection, level: ExamLevel, theme: str, explanation_language: str, no_match: int, today: date
+    section: MockSection,
+    level: ExamLevel,
+    theme: str,
+    explanation_language: str,
+    no_match: int,
+    today: date,
+    context: PaperContext | None = None,
 ) -> str:
     spec = SECTIONS[section]
     numbers = item_numbers(section)
     numbering = f" Items are numbered {numbers.start}–{numbers.stop - 1} in array order." if spec["items"] else ""
     notes = "simple German" if explanation_language == "de" else language_name(explanation_language)
+    variety = context.prompt_lines() if context else ""  # what earlier Teile of the paper already use
+    variety = f"{variety}\n" if variety else ""
     return (
         f"You write original exam material for a telc Deutsch {level.value} mock exam: {spec['title']} "
         f"({spec['focus']}). Theme: {theme}.{numbering}\n"
@@ -157,6 +166,7 @@ def generation_prompt(
         f"Today is {today:%d.%m.%Y}. Never state a plan, deadline or forecast for a year before {today.year}; "
         "prefer relative time (\"nächstes Jahr\", \"bis Ende des Jahres\", \"ab Herbst\").\n"
         f"Task rules: {_rules(section, level, no_match)}\n"
+        f"{variety}"
         f"Every explanation: one or two sentences in {notes}, quoting the German words that decide the "
         "answer and giving the actual reason in this sentence. Never reject an option with a rule the sentence "
         "already meets (if the clause is already verb-final, 'needs verb-final' is not the reason). Never name "
