@@ -1,0 +1,136 @@
+/* "Wie ist es richtig?": fixing your own mistake (js/shared/fix-practice.js) in the chat,
+   the practice dialog (Tafel, toast, B1/B2 report) and under the review cards. */
+
+.fx { display: grid; gap: 8px; margin-top: 6px; color: var(--m-text); font-size: 12px; line-height: 1.55; }
+.fx-prompt-label {
+  display: block; margin-bottom: 2px; color: var(--m-subtle);
+  font-size: 9.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+}
+.fx-prompt { margin: 0; }
+.fx-wrong {
+  padding: 0 2px; border-radius: 3px; color: var(--m-red);
+  background: color-mix(in srgb, var(--m-red) 14%, transparent);
+  text-decoration: underline wavy color-mix(in srgb, var(--m-red) 70%, transparent);
+  text-underline-offset: 3px;
+}
+.fx-right { padding: 0 2px; border-radius: 3px; color: var(--m-green); background: var(--m-green-bg); font-weight: 650; }
+
+.fx-form { display: grid; gap: 5px; margin: 0; }
+.fx-label { color: var(--m-text); font-size: 12.5px; font-weight: 650; }
+.fx-row { display: flex; gap: 6px; align-items: stretch; }
+.fx-input {
+  flex: 1; min-width: 0; min-height: 36px; padding: 6px 10px;
+  border: 1px solid var(--m-line); border-radius: var(--m-radius-sm);
+  background: var(--m-panel); color: var(--m-text); font: inherit; font-size: 13px;
+}
+.fx-input:focus-visible { outline: 2px solid color-mix(in srgb, var(--m-brand) 60%, transparent); outline-offset: 1px; border-color: var(--m-brand); }
+.fx-input:disabled { opacity: .75; }
+.fx-check, .fx-mic, .fx-hint, .fx-reveal, .fx-accept, .fx-listen, .fx-dialog-next {
+  min-height: 36px; padding: 0 12px; border-radius: var(--m-radius-sm);
+  font: inherit; font-size: 12px; font-weight: 650; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+.fx-check, .fx-dialog-next { border: 1px solid var(--m-brand); background: var(--m-brand); color: var(--m-bg); }
+.fx-check:hover:not(:disabled), .fx-dialog-next:hover { background: var(--m-brand-strong); border-color: var(--m-brand-strong); }
+.fx-mic { width: 38px; padding: 0; border: 1px solid var(--m-line); background: var(--m-soft); color: var(--m-text); }
+.fx-mic.is-listening { border-color: var(--m-red); background: color-mix(in srgb, var(--m-red) 18%, var(--m-soft)); animation: fx-pulse 1.1s ease-in-out infinite; }
+.fx-hint, .fx-reveal, .fx-accept {
+  min-height: 30px; padding: 0 10px; border: 1px solid var(--m-line);
+  background: transparent; color: var(--m-muted); font-size: 11.5px;
+}
+.fx-hint { color: var(--m-amber); border-color: color-mix(in srgb, var(--m-amber) 45%, var(--m-line)); }
+.fx-hint:hover:not(:disabled), .fx-reveal:hover:not(:disabled), .fx-accept:hover { background: var(--m-soft); color: var(--m-text); }
+.fx button:active:not(:disabled) { transform: translateY(1px); }
+.fx button:disabled { opacity: .5; cursor: default; }
+.fx-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-tools[hidden], .fx-hint[hidden] { display: none; }
+
+.fx-hints { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.fx-hints[hidden] { display: none; }
+.fx-hint-step {
+  padding: 7px 10px; border-radius: var(--m-radius-sm);
+  border-left: 3px solid var(--m-amber); background: var(--m-amber-bg); color: var(--m-text);
+  animation: fx-in .2s ease-out both;
+}
+.fx-hint-step.is-frame { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: .02em; }
+.fx-hint-step.is-frame .fx-prompt-label { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: .08em; }
+
+.fx-feedback { min-height: 0; margin: 0; color: var(--m-muted); font-size: 12px; }
+.fx-feedback:empty { display: none; }
+.fx-feedback[data-tone="success"] { color: var(--m-green); font-weight: 650; }
+.fx-feedback[data-tone="close"] { color: var(--m-amber); font-weight: 600; }
+.fx-feedback[data-tone="error"] { color: var(--m-red); font-weight: 600; }
+.fx-feedback:not(:empty) { animation: fx-in .18s ease-out both; }
+.fx[data-state="correct"] .fx-input, .fx[data-state="accepted"] .fx-input { border-color: color-mix(in srgb, var(--m-green) 60%, var(--m-line)); background: var(--m-green-bg); }
+
+.fx-result { display: grid; gap: 8px; padding: 9px 11px; border: 1px solid var(--m-line); border-radius: var(--m-radius-sm); background: var(--m-soft); animation: fx-in .22s ease-out both; }
+.fx-result[hidden] { display: none; }
+.fx-result p { margin: 0; }
+.fx-solution strong { color: var(--m-green); font-size: 13.5px; }
+.fx-listen { min-height: 26px; margin-left: 6px; padding: 0 7px; border: 1px solid var(--m-line); background: var(--m-panel); color: var(--m-text); vertical-align: middle; }
+.fx-solution-sentence, .fx-example, .fx-compare-note { color: var(--m-muted); }
+.fx-compare { display: grid; gap: 5px; }
+.fx-diff-given { color: var(--m-red); text-decoration: underline wavy color-mix(in srgb, var(--m-red) 60%, transparent); text-underline-offset: 3px; }
+.fx-diff-right { color: var(--m-green); font-weight: 650; }
+.fx-compare.is-accepted .fx-diff-given { color: var(--m-text); text-decoration: none; }
+.fx-accept { justify-self: start; }
+.fx-follow-up { padding-top: 6px; border-top: 1px dashed var(--m-line); }
+
+@keyframes fx-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes fx-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--m-red) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) {
+  .fx *, .fx-dialog * { animation: none !important; transition: none !important; }
+}
+
+/* In the chat: one practice per correction inside Mira's analysis card. */
+.correction-practice + .correction-practice, .correction-practice + button + .correction-practice { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--m-line); }
+.correction-card button[hidden] { display: none; }
+
+/* The practice dialog. */
+.fx-dialog {
+  /* style.css resets every margin; a modal dialog is centred by margin: auto. */
+  margin: auto; width: min(560px, calc(100vw - 32px)); max-height: min(86dvh, 760px); padding: 0;
+  overflow: hidden auto; border: 1px solid var(--m-line); border-radius: 18px;
+  color: var(--m-text); background: var(--m-panel); box-shadow: 0 24px 90px rgb(2 6 23 / 55%);
+}
+.fx-dialog::backdrop { background: rgb(2 6 23 / 60%); backdrop-filter: blur(4px); }
+.fx-dialog-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 4px; }
+.fx-dialog-head > div { flex: 1; min-width: 0; }
+.fx-dialog-kicker { margin: 0 0 4px; color: var(--m-brand); font-size: 9.5px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+.fx-dialog-head h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
+.fx-dialog-count { padding-top: 4px; color: var(--m-muted); font-size: 12px; white-space: nowrap; }
+.fx-dialog-close { width: 32px; height: 32px; padding: 0; border: 1px solid var(--m-line); border-radius: 50%; background: transparent; color: var(--m-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.fx-dialog-close:hover { color: var(--m-text); background: var(--m-soft); }
+.fx-dialog-body { padding: 6px 20px 4px; }
+.fx-dialog-body .fx { font-size: 13px; }
+.fx-dialog-body .fx-prompt { font-size: 14px; }
+.fx-dialog-foot { display: flex; justify-content: flex-end; padding: 12px 20px 18px; }
+.fx-summary { display: grid; gap: 6px; padding: 10px 0; }
+.fx-summary p { margin: 0; }
+.fx-summary-big { font-size: 18px; font-weight: 650; color: var(--m-green); }
+
+/* Under a review card. */
+.srs-answer { width: 100%; max-width: 480px; margin: 12px auto 0; }
+.srs-answer[hidden] { display: none; }
+.srs-answer .fx { margin-top: 0; }
+.btn-rate.is-suggested { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* On the Tafel's paper card (always light paper, so fixed ink colours). */
+.wb-learner-correction .wb-btn-practice {
+  margin-right: 4px; padding: 0.15rem 0.55rem; border: 1px solid rgba(67, 76, 204, 0.35); border-radius: 999px;
+  color: #353db2; background: rgba(67, 76, 204, 0.08); font-weight: 650;
+}
+.wb-learner-correction .wb-btn-practice:hover { color: #fff; background: #434ccc; }
+
+/* The toast: "Üben" beside "Ansehen". */
+.tafel-toast-practice {
+  font: inherit; font-size: 0.8rem; font-weight: 600; border-radius: 999px; padding: 0.25rem 0.7rem; cursor: pointer;
+  border: 1px solid var(--m-brand); background: transparent; color: var(--m-brand);
+}
+
+@media (max-width: 560px) {
+  .fx-row { flex-wrap: wrap; }
+  .fx-input { flex-basis: 100%; }
+  .fx-check { flex: 1; }
+  .fx-dialog-head, .fx-dialog-body, .fx-dialog-foot { padding-inline: 16px; }
+}

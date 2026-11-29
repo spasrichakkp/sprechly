@@ -34,7 +34,7 @@ def paper_date(paper: MockPaperView) -> date:
 
 
 def file_stem(paper: MockPaperView) -> str:
-    kind = "Modelltest" if paper.mode is MockExamMode.FULL else "Uebung"
+    kind = "Schriftliche-Pruefung" if paper.mode is MockExamMode.FULL else "Uebung"
     return f"Sprechly-{kind}-{paper.level.value}-{paper_date(paper).isoformat()}"
 
 
@@ -109,7 +109,7 @@ def _answer_sheet(views: list[MockSectionView]) -> list[Flowable]:
 
 def build_pdf(paper: MockPaperView) -> bytes:
     buffer = io.BytesIO()
-    title = f"telc Deutsch {paper.level.value} · Modelltest · {paper_date(paper).strftime('%d.%m.%Y')}"
+    title = f"telc Deutsch {paper.level.value} · Schriftliche Prüfung · {paper_date(paper).strftime('%d.%m.%Y')}"
     document = ExamDocument(buffer, title=title)
     story = _cover(paper) + _teile(paper) + _answer_sheet(paper.sections) + solutions_story(paper)
     document.multiBuild(story, canvasmaker=numbered_canvas(title))

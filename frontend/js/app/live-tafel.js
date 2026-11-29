@@ -1,4 +1,7 @@
 /* The Tafel beside a conversation: learner corrections, sentence marks and notifications. */
+import { openFixPracticeDialog } from '../shared/fix-practice-dialog.js';
+import { TAFEL_PRACTICE_NOTE, tasksFromTafelCorrection } from '../shared/practice-tasks.js';
+import { betterVersion, hasTafelCard, isRewrite, tafelSummary, tafelTip } from '../shared/tafel-corrections.js';
 
 export const liveTafel = {
   showCorrectionOnTafel(correction) {
@@ -93,13 +96,15 @@ export const liveTafel = {
   },
 
   /* A correction of the learner's own sentence (Einfach Reden live/typed, or a finished
-     B1 round). It goes straight onto the Tafel, puts a small dot under the sentence and
-     shows a short notification; it never interrupts the conversation. */
-  handleLearnerCorrection(correction, { row = null, notify = true } = {}) {
-    if (!correction?.id || !correction.fixes?.length) return;
+     B1 round). It goes straight onto the Tafel and is marked under the sentence: in a live
+     conversation as a strip with the better version (``strip``), elsewhere as a small dot
+     plus a short notification. It never interrupts the conversation. */
+  handleLearnerCorrection(correction, { row = null, notify = true, strip = false } = {}) {
+    if (!hasTafelCard(correction)) return;
     const isNew = !this.tafelCorrections.has(correction.id);
     this.tafelCorrections.set(correction.id, correction);
-    if (row) this.addTafelMark(row, [correction]);
+    if (row && strip) this.addCorrectionStrip(row, correction);
+    else if (row) this.addTafelMark(row, [correction]);
     if (!isNew) return;
     if (this.isCurrentTafelVisible()) {
       this.whiteboard.drawLearnerCorrection(correction);
@@ -107,7 +112,36 @@ export const liveTafel = {
       this.unseenTafelIds.add(correction.id);
       this.renderLiveTafelButton();
     }
-    if (notify) this.showTafelToast([correction]);
+    // A strip the learner can see is notification enough.
+    const stripSeen = strip && row
+      && document.getElementById('pane-conversation')?.classList.contains('active');
+    if (notify && !stripSeen) this.showTafelToast([correction]);
+  },
+
+  /* The muted line under a spoken sentence: "Besser: …" and why; opens the Tafel card. */
+  addCorrectionStrip(row, correction) {
+    let strip = [...row.querySelectorAll(':scope > .msg-better')]
+      .find(node => node.dataset.tafelId === correction.id);
+    if (!strip) {
+      strip = document.createElement('button');
+      strip.type = 'button';
+      strip.className = 'msg-better';
+      strip.dataset.tafelId = correction.id;
+      strip.title = 'An der Tafel ansehen';
+      strip.addEventListener('click', () => this.openTafelAt(correction.id));
+      row.appendChild(strip);
+    }
+    const { text, reason, more } = betterVersion(correction);
+    const line = (className, content) => {
+      const node = document.createElement('span');
+      node.className = className;
+      node.textContent = content;
+      return node;
+    };
+    const why = [reason, more ? `+${more} weitere an der Tafel` : ''].filter(Boolean).join(' · ');
+    strip.replaceChildren(line('msg-better-label', 'Besser:'), ' ', line('msg-better-text', text),
+      ...(why ? [line('msg-better-why', why)] : []));
+    this.scrollToBottom();
   },
 
   /* The smallest marker under a sentence: a red dot linking to its Tafel card. */
@@ -125,10 +159,10 @@ export const liveTafel = {
       row.appendChild(mark);
     }
     const ids = new Set([...(mark.dataset.tafelIds || '').split(' ').filter(Boolean), ...corrections.map(c => c.id)]);
-    const fixCount = [...ids].reduce((sum, id) => sum + (this.tafelCorrections.get(id)?.fixes?.length || 0), 0) || ids.size;
+    const marked = [...ids].map(id => this.tafelCorrections.get(id)).filter(Boolean);
     mark.dataset.tafelIds = [...ids].join(' ');
     mark.dataset.tafelId = [...ids][0];
-    const tip = `${fixCount === 1 ? 'Ein Fehler' : `${fixCount} Fehler`} in diesem Satz · an der Tafel ansehen`;
+    const tip = tafelTip(marked, 'Satz');
     mark.dataset.tip = tip;
     mark.setAttribute('aria-label', tip);
   },
@@ -164,20 +198,39 @@ export const liveTafel = {
       document.body.appendChild(toast);
     }
     const escape = (value) => String(value ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-    const fixes = corrections.flatMap(correction => correction.fixes);
-    const heading = title || `${fixes.length === 1 ? 'Ein Fehler' : `${fixes.length} Fehler`} an der Tafel`;
-    const summary = fixes.slice(0, 2).map(fix => `<s>${escape(fix.wrong)}</s> → ${escape(fix.right)}`).join(' · ');
+    const fixes = corrections.flatMap(correction => correction.fixes || []);
+    const heading = title || `${tafelSummary(corrections)} an der Tafel`;
+    // Of a mistake only the wrong words, so the learner can try the fix (Üben) before seeing it
+    // (Ansehen). A rewrite has nothing to try: the better sentence is shown at once.
+    const summary = fixes.length
+      ? fixes.slice(0, 2).map(fix => `„${escape(fix.wrong)}“`).join(' · ')
+      : `„${escape(corrections.filter(isRewrite).at(-1)?.corrected)}“`;
     toast.innerHTML = `
       <span class="tafel-toast-icon" aria-hidden="true">✏️</span>
       <p class="tafel-toast-body"><strong>${escape(heading)}</strong> <span class="tafel-toast-fix">${summary}</span></p>
+      ${fixes.length ? '<button type="button" class="tafel-toast-practice" title="Erst selbst korrigieren">Üben</button>' : ''}
       <button type="button" class="tafel-toast-open">Ansehen</button>
       <button type="button" class="tafel-toast-close" aria-label="Schließen">×</button>`;
+    toast.classList.toggle('is-better', !fixes.length); // the sentence must be readable in full
     toast.hidden = false;
     const focusId = corrections[corrections.length - 1]?.id;
     toast.querySelector('.tafel-toast-open').addEventListener('click', () => this.openTafelAt(focusId));
+    toast.querySelector('.tafel-toast-practice')?.addEventListener('click', () => {
+      this.hideTafelToast();
+      this.practiceTafelCorrections(corrections);
+    });
     toast.querySelector('.tafel-toast-close').addEventListener('click', () => this.hideTafelToast());
     clearTimeout(this.tafelToastTimer);
     this.tafelToastTimer = setTimeout(() => this.hideTafelToast(), 6000);
+  },
+
+  practiceTafelCorrections(corrections) {
+    openFixPracticeDialog(corrections.flatMap(tasksFromTafelCorrection), {
+      title: 'Wie ist es richtig?',
+      summaryNote: TAFEL_PRACTICE_NOTE,
+      speak: text => this.speech.speakTextDirect(text, 0.85),
+      canDictate: () => !this.live?.active && !this.live?.connecting
+    });
   },
 
   hideTafelToast() {

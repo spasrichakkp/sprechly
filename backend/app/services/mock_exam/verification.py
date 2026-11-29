@@ -1,7 +1,9 @@
 """The blind solver: a second model call answers the Teil without the key.
 
-A generated key is only trusted when a careful candidate reading the same material
-arrives at the same answers. Items where they differ are ambiguous or mis-keyed.
+The solver lists, per item, every option a careful candidate could defend from the
+material. A key is only trusted when that list is exactly the key: a second defensible
+option (even a less precise one) makes the item ambiguous, another option alone means
+it is mis-keyed, and an empty list means nothing fits.
 """
 
 from pydantic import BaseModel, ValidationError
@@ -27,8 +29,8 @@ SOLVER_MAX_TOKENS = 4000
 NOT_CHECKED = "Die Lösungen dieses Prüfungsteils konnten gerade nicht geprüft werden. Bitte versuche es noch einmal."
 
 
-async def solve(section: MockSection, level: ExamLevel, content: BaseModel, api_key: str) -> dict[str, str]:
-    """The solver's answers by item number ("?" where no single answer is defensible).
+async def solve(section: MockSection, level: ExamLevel, content: BaseModel, api_key: str) -> dict[str, list[str]]:
+    """The defensible options by item number (an empty list where none fits).
 
     An unreadable reply is asked again once; it never counts as disagreement, because
     repairing a Teil the solver did not actually read would only waste calls.
@@ -47,19 +49,35 @@ async def solve(section: MockSection, level: ExamLevel, content: BaseModel, api_
             messages, api_key, model=model, max_tokens=SOLVER_MAX_TOKENS, reasoning=True,
             exclude=family_patterns(settings.MIRA_MOCK_EXAM_MODEL),
         )
+        data = parse_json_object(reply) or {}
+        if data and all(str(key).isdigit() for key in data):
+            data = {"answers": data}  # some replies leave out the wrapper
         try:
-            answers = SolverReply.model_validate(parse_json_object(reply) or {}).answers
+            answers = SolverReply.model_validate(data).answers
         except ValidationError:
             log_event("mock_exam_solver_unreadable", section=section.value, attempt=attempt, reply=reply[:200])
             continue
-        return {str(number).strip(): str(answer).strip().lower()[:1] for number, answer in answers.items()}
+        return {str(number).strip(): _letters(options) for number, options in answers.items()}
     raise MockExamError(NOT_CHECKED)
 
 
-def disagreements(section: MockSection, content: BaseModel, solved: dict[str, str]) -> dict[str, tuple[str, str]]:
-    """Item number → (key, solver's answer) for every item where they differ."""
+def _letters(options: list[str]) -> list[str]:
+    """"d) App für …" → "d"; each letter once, in the solver's order."""
+    letters = (str(option).strip().lower()[:1] for option in options)
+    return list(dict.fromkeys(letter for letter in letters if letter and letter != "?"))
+
+
+def disagreements(
+    section: MockSection, content: BaseModel, solved: dict[str, list[str]]
+) -> dict[str, tuple[str, list[str]]]:
+    """Item number → (key, defensible options) for every item whose only defensible option is not the key."""
     return {
-        number: (key, solved.get(number, ""))
+        number: (key, solved.get(number, []))
         for number, key in answer_key(section, content).items()
-        if solved.get(number, "") != key
+        if solved.get(number, []) != [key]
     }
+
+
+def ambiguous(disagreed: dict[str, tuple[str, list[str]]]) -> list[str]:
+    """Items where the key is defensible but so is another option."""
+    return sorted(number for number, (key, options) in disagreed.items() if key in options and len(options) > 1)

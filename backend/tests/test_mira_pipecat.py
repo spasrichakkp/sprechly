@@ -872,7 +872,7 @@ def _pipecat_call(websocket, on_transcript=None):
         instructions="Sei Mira.", scenario_id="free_conversation", user_id="learner",
         sample_rate=16000, pace="patient", exam_mode="partner", exam_teil=2,
         exam_topic="Freizeit", exam_level="B1", learner_name="Sahil", exam_stage=None,
-        exam_stage_elapsed=0.0, who_starts="user", resume_session=False,
+        exam_stage_elapsed=0.0, exam_step=0, who_starts="user", resume_session=False,
         conversation_history=None, initial_turn_id=0, tts_voice="de-DE-KatjaNeural",
         tts_rate="+0%", tts_volume="+0%", tts_pitch="+0Hz",
     )

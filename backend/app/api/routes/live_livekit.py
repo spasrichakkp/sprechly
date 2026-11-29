@@ -10,6 +10,7 @@ from app.api.live_access import call_learner_id
 from app.api.routes.live_pipecat import pipecat_call
 from app.core.config import settings
 from app.schemas.live import LiveStart
+from app.services.bausteine.voice import brick_relay
 from app.services.live.call_setup import prepare_livekit_call
 from app.services.live.livekit import (
     generate_livekit_token,
@@ -58,6 +59,9 @@ async def livekit_token(start: LiveStart, learner: CurrentLearner, db: DbSession
         can_subscribe=True,
     )
 
+    bricks = brick_relay(user_id, conversation_id, setup.brick_goals, session_id=session_id, history=thread_history)
+    save_transcript = transcript_saver(user_id, conversation_id, "livekit", session_id)
+
     # Keep a strong reference to the worker and expose its connection state to the client.
     start_livekit_session(
         session_id,
@@ -69,7 +73,8 @@ async def livekit_token(start: LiveStart, learner: CurrentLearner, db: DbSession
             "user_id": user_id,
             "pace": start.pace,
             "on_board_action": board_note_saver(user_id, start.scenario, "livekit"),
-            "on_transcript": transcript_saver(user_id, conversation_id, "livekit", session_id),
+            "on_transcript": bricks.listening(save_transcript) if bricks else save_transcript,
+            "brick_goals": bricks,
             "on_learner_correction": learner_correction_saver(user_id, start.scenario, start.tafel_session_id),
             "conversation_history": thread_history
             or [entry.model_dump() for entry in start.conversation_history],
@@ -83,6 +88,7 @@ async def livekit_token(start: LiveStart, learner: CurrentLearner, db: DbSession
             "exam_topic": start.exam_topic,
             "learner_name": learner.name,
             "openrouter_key": setup.openrouter_key,
+            "exam_level": setup.exam_level,
         },
     )
 

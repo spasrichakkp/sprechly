@@ -1,17 +1,16 @@
-/* Modelltest clock: each time block of a full paper (90 min Lesen + Sprachbausteine,
-   Hören, 30 min Schreiben) runs from its start; at zero the block is handed in. The
-   start of each block is kept in the draft, so a reload does not reset the time. */
+/* Modelltest clock: a full paper has one clock for the whole written exam (the telc block
+   times added up), so the learner switches between modules freely; at zero the paper is
+   handed in. The start is kept in the draft, so a reload does not reset the time. */
 
-import { blockOf, deadlineFor, formatClock } from './model.js';
+import { deadlineFor, examMinutes, formatClock } from './model.js';
 
 const WARNINGS = [10 * 60 * 1000, 60 * 1000];
 
 export const timer = {
-  startBlockFor(sectionKey) {
-    const block = blockOf(this.paper, sectionKey);
-    if (!block) return;
-    this.blockStarts[block.id] = this.blockStarts[block.id] || Date.now();
-    this.deadline = deadlineFor(this.blockStarts[block.id], block.minutes);
+  startClock() {
+    if (this.paper?.mode !== 'full') return;
+    this.startedAt = this.startedAt || Date.now();
+    this.deadline = deadlineFor(this.startedAt, examMinutes(this.paper));
     this.warned = new Set();
     this.storeDraft();
     this.win.clearInterval?.(this.clockTimer);
@@ -47,7 +46,7 @@ export const timer = {
     }
     if (left <= 0 && !this.expiring && !this.submitting && this.view === 'paper') {
       this.expiring = true;
-      this.announce('Die Zeit ist um. Der Teil wird abgegeben.');
+      this.announce('Die Zeit ist um. Die Prüfung wird abgegeben.');
       void this.submitCurrent();
     }
   },

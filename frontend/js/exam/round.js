@@ -1,4 +1,5 @@
 /* A round's timer and its end: stopping the call, Tafel corrections and coached practice. */
+import { tafelSummary } from '../shared/tafel-corrections.js';
 
 // The server finishes the learner's last turn, saves it and answers round_finished (it gives up
 // itself after about 9 s); this only ends the round if that answer never arrives.
@@ -11,6 +12,8 @@ export const examRound = {
 
   startTimer() {
     this.stopTimer();
+    // A telc partner round follows its course, not a clock: it ends when the course is complete.
+    if (this.scriptedRound()) return;
     this.timerInterval = setInterval(() => {
       if (this.timerRemaining > 0) {
         this.timerRemaining -= 1;
@@ -37,6 +40,10 @@ export const examRound = {
   },
 
   endRoundAndEvaluate() {
+    if (this.fullExamRunning()) {
+      void this.finishFullExam();
+      return;
+    }
     const currentTurns = (
       (this.currentSession?.turns?.length ? this.currentSession.turns : null) ||
       this.activeTranscript.slice(this.sessionTranscriptStartIndex || 0)
@@ -139,10 +146,11 @@ export const examRound = {
     this.app.speech.isLiveSession = false;
     document.body.classList.remove('live-call-active');
     this.stopTimer();
-    clearInterval(this.stageClockTimer);
-    clearTimeout(this.stageDoneTimer);
-    this.partnerPresenting = false;
+    clearInterval(this.fullClockTimer);
+    this.clearStallTimer();
     this.clearAudioPlayback();
+    this.resetExamStage();
+    this.updateTimerDisplay();
     this.disconnectPlaybackBus();
 
     this.microphone?.getTracks().forEach(t => t.stop());
@@ -179,16 +187,16 @@ export const examRound = {
     this.app.voice.setState('idle');
     this.updatePracticeRoundCount();
     this.ifRenderTranscript();
-    if (this.isHistoryOpen) void this.loadAndRenderHistory(this.historyFilterTeil);
+    if (this.isHistoryOpen) void this.loadAndRenderHistory();
     // Exam practice holds feedback until the round is over; now its mistakes go to the Tafel.
     if (!coachedTarget) void this.requestTafelCorrections(this.currentSession);
   },
 
-  /* Check the finished round's learner turns and put every mistake on the Tafel.
+  /* Check the finished round's learner turns and put corrections and better sentences on the Tafel.
      Edited turns are included (the edit fixes speech recognition, the German is still
      the learner's); coached drill turns are not. Runs once per round. */
   async requestTafelCorrections(session) {
-    if (!session?.id || session.tafelRequested || session.guided || session.legacy) return;
+    if (!session?.id || session.tafelRequested || session.guided || session.legacy || session.warmup) return;
     const turns = (session.turns || [])
       .filter(turn => turn.role === 'user' && !turn.coached && turn.content?.trim())
       .slice(0, 80)
@@ -211,9 +219,8 @@ export const examRound = {
       this.writeLocalSessionCache();
       this.ifRenderTranscript();
       if (corrections.length) {
-        const fixCount = corrections.reduce((sum, correction) => sum + correction.fixes.length, 0);
         this.app.showTafelToast?.(corrections, {
-          title: `Runde beendet · ${fixCount === 1 ? 'ein Fehler' : `${fixCount} Fehler`} an der Tafel`
+          title: `Runde beendet · ${tafelSummary(corrections)} an der Tafel`
         });
       }
     } catch (error) {

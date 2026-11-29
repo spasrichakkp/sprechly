@@ -12,6 +12,17 @@ from typing import Any
 from app.core.immutable import freeze
 from app.models.mira import ExamLevel
 
+# Einfach Reden without a chosen situation; not listed in the scenario hub.
+FREE_CONVERSATION_SCENARIO: Mapping[str, Any] = freeze({
+    "id": "free_conversation",
+    "title": "Frei sprechen",
+    "category": "daily_life",
+    "role_description": "Du bist Mira und unterhältst dich frei mit {learner} über Alltag, Meinungen und Ideen.",
+    "goal": "Ins Gespräch kommen und dranbleiben.",
+    "vocabulary_hints": [],
+})
+
+
 CURATED_SCENARIOS: Mapping[str, Mapping[str, Any]] = freeze({
     "flat_hunting": {
         "id": "flat_hunting",

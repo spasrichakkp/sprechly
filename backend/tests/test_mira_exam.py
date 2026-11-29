@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.models.mira import MiraLearningEvidenceKind, MiraMistake, MiraMistakeEvidence
+from app.models.mira import ExamLevel, MiraLearningEvidenceKind, MiraMistake, MiraMistakeEvidence
 from app.schemas.exam import CorrectionWorkedExample, ExamEvaluationRequest, ExamLearningTarget, MasteryTargetCheck
 from app.services.exam.fallback import deterministic_evaluation
 from app.services.exam.mastery import mastery_progress
@@ -23,12 +23,12 @@ async def test_get_exam_topics(client):
 
     # Teil 1 duration & redemittel
     t1 = data.get("1") or data.get(1)
-    assert t1["duration_seconds"] == 120
+    assert t1["duration_seconds"] == 180  # telc B1: about three minutes
     assert "redemittel_categories" in t1
     assert len(t1["redemittel_categories"]) >= 4
     # Teil 2 duration & redemittel
     t2 = data.get("2") or data.get(2)
-    assert t2["duration_seconds"] == 300
+    assert t2["duration_seconds"] == 360  # telc B1: about six minutes
     assert "redemittel_categories" in t2
     assert len(t2["redemittel_categories"]) >= 4
     # Teil 3 duration & redemittel
@@ -48,24 +48,37 @@ async def test_b2_topics_follow_the_switched_level(client):
     ]
     assert [data[teil]["duration_seconds"] for teil in ("1", "2", "3")] == [480, 180, 300]
     # Teil 1: exactly the eight topics of the PDF, with their cue points.
-    topics = data["1"]["topics"]
+    topics = [item for item in data["1"]["topics"] if item["variant"] == "eurasia"]
     assert len(topics) == 8
     assert topics[0]["title"] == "Beschreiben Sie, wie Sie sich ein gutes Studium vorstellen."
     assert topics[0]["subpoints"] == ["Lehr- und Lernmethoden", "Stipendien", "Inhalte", "Freizeit"]
     assert "1C" in data["1"]["format"] and "Aspekt" in data["1"]["format"]
     # Teil 2: each learner input has a different input card for Mira; the PDF examples come first.
-    inputs = data["2"]["topics"]
+    inputs = [item for item in data["2"]["topics"] if item["variant"] == "eurasia"]
     assert inputs[0]["title"] == "Ich liebe meinen Coffee to Go. Kaufst du auch gern Kaffee unterwegs?"
     assert all(item["partner_input"] and item["partner_input"] != item["title"] for item in inputs)
     # Teil 3: the PDF task with situation and cue points ending in "…".
     task = data["3"]["tasks"][0]
+    assert task["variant"] == "eurasia"
     assert "internationale Konferenz zum Thema „Nachhaltigkeit“" in task["situation"]
     assert task["subpoints"] == ["Wo genau durchführen?", "Wen einladen?", "Programm?", "…"]
-    assert all(item["subpoints"][-1] == "…" for item in data["3"]["tasks"])
+    assert all(item["subpoints"][-1] == "…" for item in data["3"]["tasks"] if item["variant"] == "eurasia")
     for teil in ("1", "2", "3"):
         assert len(data[teil]["redemittel_categories"]) >= 4
+    # The same Teil carries the standard telc B2 format as a second, switchable format.
+    assert all(set(data[teil]["formats"]) == {"eurasia", "telc"} for teil in ("1", "2", "3"))
+    assert [data[teil]["formats"]["telc"]["short_title"] for teil in ("1", "2", "3")] == [
+        "Teil 1: Über Erfahrungen sprechen", "Teil 2: Diskussion", "Teil 3: Gemeinsam etwas planen",
+    ]
+    telc = {teil: [i for i in data[teil].get("topics") or data[teil]["tasks"] if i["variant"] == "telc"] for teil in "123"}
+    assert telc["1"][0]["title"].startswith("Stellen Sie ein Buch vor, das Sie gelesen haben")
+    assert telc["2"][0]["title"] == "Vier-Tage-Woche bei vollem Lohnausgleich" and telc["2"][0]["situation"]
+    assert telc["3"][0]["subpoints"][0] == "Termin und Ort" and len(telc["3"][0]["subpoints"]) == 5
+    assert all(item["partner_prompt"] and item["partner_prompt"] != item["title"] for item in telc["1"])
+    all_titles = [i["title"] for t in "123" for i in (data[t].get("topics") or data[t]["tasks"])]
+    assert len(all_titles) == len(set(all_titles))  # a topic is found by its title: they must be unique
     # Asking for a level explicitly works whatever is stored.
-    assert (await client.get("/api/mira/exam/topics?level=B1")).json()["1"]["duration_seconds"] == 120
+    assert (await client.get("/api/mira/exam/topics?level=B1")).json()["1"]["duration_seconds"] == 180
 
 
 @pytest.mark.asyncio
@@ -88,7 +101,7 @@ async def test_evaluate_exam_turn(client):
     assert data["teil"] == 1
     assert data["attempt_id"] is not None
     assert data["next_session_plan"]
-    assert any("Teil 1 erneut zwei Minuten" in step for step in data["next_session_plan"])
+    assert any("Teil 1 erneut drei Minuten" in step for step in data["next_session_plan"])
     assert 0 <= data["total_score"] <= 75
     assert len(data["criteria_scores"]) == 5
     assert len(data["line_by_line"]) == 2  # Exactly 2 user turns evaluated line by line
@@ -586,3 +599,76 @@ def test_a_missing_example_for_a_correct_line_does_not_discard_the_ai_report():
     assert first.improved_example == "Ich finde das Leben auf dem Land ruhiger."
     assert second.improved_example == "weil es dort mehr Arbeit gibt"
     assert third.improved_example == "Das ist meine Meinung zu dem Thema."
+
+
+def test_b1_topic_collection_has_text_cards_and_planning_sheets():
+    """gurmeets.pdf: Teil 2 topics with two text cards each, Teil 3 tasks with situation and notes."""
+    from app.content.exam_b1 import B1_EXAM_TOPICS
+    from app.content.exam_b1.teil2_themes import AREAS as TEIL2_AREAS
+    from app.content.exam_b1.teil3_tasks import AREAS as TEIL3_AREAS
+
+    for teil, key, areas in (("2", "topics", TEIL2_AREAS), ("3", "tasks", TEIL3_AREAS)):
+        assert B1_EXAM_TOPICS[teil]["duration_seconds"] == 360  # telc B1: about six minutes each
+        items = B1_EXAM_TOPICS[teil][key]
+        assert len(items) >= 50
+        assert len({item["id"] for item in items}) == len(items)
+        assert len({item["title"] for item in items}) == len(items)  # lookups go by title
+        assert all(item["area"] in areas for item in items)
+        # grouped: each area is one block, in the picker's order
+        order = [item["area"] for item in items]
+        assert sorted(dict.fromkeys(order), key=areas.index) == list(dict.fromkeys(order))
+
+    cards = [item for item in B1_EXAM_TOPICS["2"]["topics"] if item.get("learner_card")]
+    assert len(cards) >= 50
+    for item in cards:
+        mine, yours = item["learner_card"], item["partner_card"]
+        assert mine["text"] and yours["text"] and mine["name"] != yours["name"]
+        assert mine["name"] in item["subpoints"][0]
+    assert B1_EXAM_TOPICS["2"]["topics"][0]["learner_card"]  # the default topic has cards
+    plans = [item for item in B1_EXAM_TOPICS["3"]["tasks"] if item.get("situation")]
+    assert len(plans) >= 50
+    assert all(item["subpoints"][-1] == "…" for item in plans)
+    assert B1_EXAM_TOPICS["3"]["tasks"][0]["title"] == "Abschiedsfeier für einen Kollegen organisieren"
+
+
+def test_b1_live_prompts_carry_the_cards_and_the_task_sheet():
+    from app.services.live.prompts import exam_starter
+
+    partner = b1_exam_session_config("B1", "en", "partner", 2, "Geld sparen oder ausgeben?")["instructions"]
+    assert "Your card: Nicole Streidel, 25 Jahre, Floristin" in partner
+    assert "Ich bin ein sparsamer Mensch" in partner  # the learner's card
+    assert "never read the text out" in partner
+    coach = b1_exam_session_config("B1", "en", "teacher", 2, "Geld sparen oder ausgeben?")["instructions"]
+    assert "Your card: Nicole Streidel" in coach
+    starter = exam_starter("partner", 2, "B1", "Geld sparen oder ausgeben?", "Sahil")
+    assert "what Enrico Sammer on their card thinks" in starter
+    # a topic without cards keeps the opinion starter
+    assert "first thought" in exam_starter("teacher", 2, "B1", "Wohnen in der Großstadt oder auf dem Land?", "Sahil")
+
+    plan = b1_exam_session_config("B1", "en", "partner", 3, "Die Gruppenreise nach Berlin")["instructions"]
+    assert "Für zwei Personen ist das Gruppenticket aber zu teuer." in plan
+    assert "Notes on the sheet: Zu zweit fahren?; Einen neuen Termin suchen?" in plan
+    # B2 prompts are untouched by the B1 sheets
+    b2 = b1_exam_session_config("B1", "en", "partner", 3, "Die Gruppenreise nach Berlin", exam_level=ExamLevel.B2)
+    assert "Notes on the sheet" not in b2["instructions"]
+
+    points = task_points(2, "Stress")
+    assert points[0].startswith("Karte der lernenden Person: Susi Kramer")
+    assert points[1].startswith("Miras Karte: Dieter Hahn")
+
+
+def test_b1_teil1_starts_with_the_telc_questions_in_order():
+    from app.content.exam_b1 import B1_EXAM_TOPICS
+    from app.services.live.prompts import exam_starter
+
+    labels = [point["label"] for point in B1_EXAM_TOPICS["1"]["prompts"]]
+    assert labels[:4] == ["Name & Alter", "Herkunft", "Wohnen", "Familie"]
+    assert labels[-1] == "Ausland"
+    for mode in ("partner", "teacher"):
+        assert "Wie heißt du?" in exam_starter(mode, 1, "B1", None, "Sahil")
+        instructions = b1_exam_session_config("B1", "en", mode, 1, "Kontaktaufnahme")["instructions"]
+        sheet = instructions.split("The telc task sheet for Teil 1", 1)[1]
+        assert sheet.index("Name & Alter: Wie heißt du?") < sheet.index("Herkunft:") < sheet.index("Ausland:")
+    # B2 Teil 1 (presentation) gets no B1 sheet
+    b2 = b1_exam_session_config("B1", "en", "partner", 1, "Kontaktaufnahme", exam_level=ExamLevel.B2)
+    assert "The telc task sheet for Teil 1" not in b2["instructions"]

@@ -85,14 +85,21 @@ def _writing(view: MockSectionView) -> list[Flowable]:
         rows = [[para("Kriterium", "cell_bold"), para("Note", "cell_bold"), para("Kommentar", "cell_bold")]]
         rows += [[para(safe(c.get("title") or c.get("criterion")), "cell"), para(safe(c.get("grade")), "number"),
                   para(safe(c.get("comment", "")), "cell")] for c in report.criteria]
+        rows += [[para(f"Zusatzpunkt: {label}", "cell"), para("+1", "number"), para("", "cell")]
+                 for label, awarded in (("sprachliche Vielfalt", report.bonus_variety),
+                                        ("inhaltlicher Umfang", report.bonus_scope)) if awarded]
         story += [grid(rows, [50 * mm, 14 * mm, CONTENT_WIDTH - 64 * mm], header=True), Spacer(1, 3 * mm)]
     tasks = (view.content or {}).get("tasks", [])
     task = next((t for t in tasks if t["letter"] == view.answers.get("task", "A")), tasks[0] if tasks else None)
+    if report.off_topic:
+        story += [para("Thema verfehlt: Der Text passt nicht zur Aufgabe, daher D in allen Kriterien.", "body")]
     if task and report.leitpunkte_covered:
         marks = "".join(
             f"<font color='{'#1e7a46' if done else '#b3261e'}'><b>{'+' if done else '-'}</b></font> {safe(point)}<br/>"
             for point, done in zip(task["leitpunkte"], report.leitpunkte_covered, strict=False)
         )
+        if report.own_aspect:
+            marks += "<font color='#1e7a46'><b>+</b></font> Eigener Aspekt, passend zur Situation<br/>"
         story += [para("Leitpunkte", "h3"), para(marks, "body")]
     if report.summary:
         story += [para("Rückmeldung", "h3"), para(safe(report.summary), "body")]

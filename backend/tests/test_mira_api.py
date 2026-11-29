@@ -80,43 +80,6 @@ async def test_mira_teaching_turns_and_corrections(client):
 
 
 @pytest.mark.asyncio
-async def test_mira_structured_b1_lesson_and_hint_ladder(client):
-    ac = client
-    # 1. Fetch structured lesson
-    res = await ac.get("/api/mira/lesson")
-    assert res.status_code == 200
-    lesson = res.json()
-    assert lesson["id"] == "b1-berlin-wohnungssuche"
-    assert len(lesson["exercises"]) == 3
-    assert len(lesson["vocabulary"]) >= 6
-
-    # Check Hint Ladder has 3 steps
-    ex1 = lesson["exercises"][0]
-    assert len(ex1["hints"]) == 3
-    assert ex1["hints"][0]["type"] == "grammar_clue"
-    assert ex1["hints"][1]["type"] == "structural_frame"
-    assert ex1["hints"][2]["type"] == "worked_example"
-
-    # 2. Submit incorrect answer to exercise 1
-    res = await ac.post("/api/mira/exercise", json={
-        "exercise_id": "ex-1",
-        "student_answer": "in der Küche / auf den Balkon"
-    })
-    assert res.status_code == 200
-    result = res.json()
-    assert result["correct"] is False
-    assert result["mistake_logged"] is True
-
-    # 3. Submit correct answer
-    res = await ac.post("/api/mira/exercise", json={
-        "exercise_id": "ex-1",
-        "student_answer": "in die Küche / auf dem Balkon"
-    })
-    assert res.status_code == 200
-    assert res.json()["correct"] is True
-
-
-@pytest.mark.asyncio
 async def test_mira_srs_review_and_data_export(client):
     ac = client
     # 1. Fetch due SRS items
@@ -140,7 +103,13 @@ async def test_mira_srs_review_and_data_export(client):
     assert res.status_code == 200
     export = res.json()
     assert export["learner"]["display_name"] == "Sahil"
-    assert len(export["flashcards"]) > 0
+    assert [card["word"] for card in export["flashcards"]] == ["die Warmmiete", "die Kaltmiete", "die Kaution"]
+
+    # 4. A reset gives the same three starter cards again
+    assert (await ac.post("/api/mira/reset")).status_code == 200
+    cards = (await ac.get("/api/mira/export")).json()["flashcards"]
+    assert [(card["word"], card["definition"]) for card in cards][0] == ("die Warmmiete", "rent including heating/utilities")
+    assert [card["word"] for card in cards] == ["die Warmmiete", "die Kaltmiete", "die Kaution"]
 
 
 @pytest.mark.asyncio

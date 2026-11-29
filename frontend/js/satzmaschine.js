@@ -5,13 +5,14 @@
  *
  * Texts of up to ~15,000 words: the server splits the text at once (POST
  * /api/mira/satzmaschine/prepare) and the loader fetches readings for the sentences being
- * read (POST /api/mira/satzmaschine/analyze, cached per sentence); the rest runs in the browser. The KI-Tutor asks
+ * read (POST /api/mira/satzmaschine/analyze, cached per sentence); a text with up to 2,000 new
+ * words is analysed completely on its own. The rest runs in the browser. The KI-Tutor asks
  * Mira about a selection (POST /api/mira/satzmaschine/explain). Samples need no server call.
  */
 
 import { SAMPLE_PARAGRAPHS } from './satzmaschine/samples.js';
 import { installMethods } from './shared/methods.js';
-import { inputView } from './satzmaschine/input-view.js';
+import { AUTO_ANALYSE_WORDS, inputView } from './satzmaschine/input-view.js';
 import { readerView } from './satzmaschine/reader-view.js';
 import { inspector } from './satzmaschine/inspector.js';
 import { selection } from './satzmaschine/selection.js';
@@ -19,8 +20,9 @@ import { tutor } from './satzmaschine/tutor.js';
 import { loader } from './satzmaschine/loader.js';
 
 export class MiraSatzmaschine {
-  constructor(root, { fetchImpl = null, samples = SAMPLE_PARAGRAPHS, win = globalThis } = {}) {
+  constructor(root, { fetchImpl = null, samples = SAMPLE_PARAGRAPHS, win = globalThis, autoAnalyseWords = AUTO_ANALYSE_WORDS } = {}) {
     this.root = root;
+    this.autoAnalyseWords = autoAnalyseWords; // up to this many new words: analyse the whole text at once
     this.win = win;
     this.fetchImpl = fetchImpl || ((...args) => win.fetch(...args));
     this.samples = samples;
@@ -112,6 +114,7 @@ export class MiraSatzmaschine {
       'submit-add': () => this.submitAddDialog(),
       'open-file': () => this.openFilePicker(),
       'load-all': () => this.toggleLoadAll(),
+      'retry-failed': () => this.retryFailed(),
     };
     actions[action]?.();
   }

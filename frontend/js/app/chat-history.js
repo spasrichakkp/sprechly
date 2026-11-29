@@ -99,6 +99,7 @@ export const chatHistory = {
       this.chatHistoryEl?.replaceChildren();
       for (const message of this.chatHistory) this.appendSavedChatMessage(message.role, message.content);
       if (!this.chatHistory.length) this.appendWelcomeMessage();
+      this.scrollToBottom({ force: true });
       if (closeDialog) document.getElementById('mira-history-dialog')?.close();
     } catch (error) {
       console.error('[MiraApp] Could not open saved conversation:', error);
@@ -113,6 +114,7 @@ export const chatHistory = {
     this.chatHistory = [];
     this.chatHistoryEl?.replaceChildren();
     this.appendWelcomeMessage();
+    this.scrollToBottom({ force: true });
     document.getElementById('mira-history-dialog')?.close();
     this.chatInput?.focus();
   },

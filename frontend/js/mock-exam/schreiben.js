@@ -1,13 +1,19 @@
 /* Modelltest: Schriftlicher Ausdruck. The task on one side (stimulus, what to write, the
    four Leitpunkte as a checklist the learner can tick), the editor on the other with a word
-   meter. B1 has one task, B2 lets the learner choose A or B; the letter is autosaved while
-   typing and rated with the telc criteria on submit. */
+   meter. B1 has one letter (all four Leitpunkte), B2 lets the learner choose e-mail A or B
+   (three Leitpunkte or two and an own aspect); the text is autosaved while typing and rated
+   with the telc criteria on submit. */
 
 import { escapeHTML } from '../shared/html.js';
 import { splitView } from './layout.js';
 import { countWords } from './model.js';
 
 const FORMALITY = { informell: 'persönlich · du', halbformell: 'halbformell · Sie', formell: 'formell · Sie' };
+/* The editor's empty frame: a B1 letter starts with place and date, a B2 e-mail with its subject. */
+const PLACEHOLDERS = {
+  letter: 'Ort, Datum&#10;&#10;Anrede,&#10;&#10;…&#10;&#10;Gruß',
+  email: 'Betreff: …&#10;&#10;Anrede,&#10;&#10;…&#10;&#10;Gruß',
+};
 
 export const schreiben = {
   chosenTask(section) {
@@ -36,7 +42,7 @@ export const schreiben = {
         <blockquote class="mx-stimulus mx-read">${escapeHTML(task.situation).replace(/\n/g, '<br>')}</blockquote>
         <p class="mx-task-text">${escapeHTML(task.task)}</p>
         <p class="mx-register"><span class="mx-chip">${escapeHTML(FORMALITY[task.formality] || task.formality)}</span></p>
-        <h5 class="mx-leitpunkte-title">Schreiben Sie etwas zu allen vier Punkten</h5>
+        <h5 class="mx-leitpunkte-title">${escapeHTML(section.content.leitpunkte_rule || 'Schreiben Sie etwas zu allen vier Punkten')}</h5>
         <ul class="mx-leitpunkte" aria-label="Leitpunkte zum Abhaken">
           ${task.leitpunkte.map((point, index) => {
             const done = ticked.includes(index);
@@ -49,16 +55,18 @@ export const schreiben = {
       <div class="mx-writer">
         <label class="mx-editor-label" for="mx-editor">Ihr Text</label>
         <textarea id="mx-editor" class="mx-editor mx-read" spellcheck="false" autocomplete="off"
-          placeholder="Ort, Datum&#10;&#10;Anrede,&#10;&#10;…&#10;&#10;Gruß">${escapeHTML(answers.text || '')}</textarea>
+          placeholder="${PLACEHOLDERS[section.content.form] || PLACEHOLDERS.letter}">${escapeHTML(answers.text || '')}</textarea>
         <div class="mx-wordmeter" id="mx-wordcount" aria-live="polite">${this.wordCountHTML(answers.text, minWords)}</div>
       </div>`;
     return splitView(section.section, this.paneView[section.section] || 'material',
       { label: 'Aufgabe', html: brief }, { label: 'Ihr Text', html: editor });
   },
 
+  /* telc B1 sets no word count (min_words is null): then only the live count, no target. */
   wordCountHTML(text, minWords) {
     const words = countWords(text);
-    const share = minWords ? Math.min(100, Math.round((words / minWords) * 100)) : 100;
+    if (!minWords) return `<span class="mx-wordmeter-text">${words} Wörter</span>`;
+    const share = Math.min(100, Math.round((words / minWords) * 100));
     const reached = words >= minWords;
     return `<span class="mx-wordmeter-track" aria-hidden="true"><span class="mx-wordmeter-fill${reached ? ' is-done' : ''}" style="width:${share}%"></span></span>
       <span class="mx-wordmeter-text">${words} Wörter ${reached ? '✓' : `· Ziel: etwa ${minWords}`}</span>`;
@@ -67,6 +75,7 @@ export const schreiben = {
   /* Kept for callers that want plain text (tests, screen readers). */
   wordCountText(text, minWords) {
     const words = countWords(text);
+    if (!minWords) return `${words} Wörter`;
     return `${words} Wörter ${words >= minWords ? '✓' : `(Ziel: mindestens etwa ${minWords})`}`;
   },
 

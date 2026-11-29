@@ -27,3 +27,18 @@ def test_install_check_passes_here(capsys):
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 4 and all(line.strip().startswith("[OK]") for line in lines)
     assert any("PDF export" in line for line in lines)
+
+
+def test_one_click_launchers_install_then_start_or_restart():
+    root = SCRIPTS.parent
+    mac = root / "Sprechly.command"
+    assert mac.stat().st_mode & 0o111, "Sprechly.command must be executable to open with a double-click"
+    assert "scripts/launch.sh" in mac.read_text(encoding="utf-8")
+    assert "scripts\\launch.ps1" in (root / "Sprechly.cmd").read_bytes().decode("ascii")
+    for launcher in (SCRIPTS / "launch.sh", SCRIPTS / "launch.ps1"):
+        text = launcher.read_text(encoding="utf-8")
+        assert "setup." in text and "pip install" in text and "requirements.txt" in text
+        assert "app.install_check" in text and "start-mira." in text and "/health" in text
+    # setup writes the stamp the launchers compare, so the self-check is not repeated after it
+    for setup in (SCRIPTS / "setup.sh", SCRIPTS / "setup.ps1"):
+        assert ".sprechly-requirements.sha256" in setup.read_text(encoding="utf-8")

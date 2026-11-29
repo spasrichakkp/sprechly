@@ -1,6 +1,7 @@
 """Evaluated exam rounds (reports) of the learner."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -60,3 +61,11 @@ async def get_attempt(db: AsyncSession, user_id: int, attempt_id: str) -> MiraEx
             MiraExamAttempt.id == attempt_id, MiraExamAttempt.user_id == user_id
         )
     )
+
+
+async def attempts_since(db: AsyncSession, user_id: int, since: datetime) -> Sequence[MiraExamAttempt]:
+    """Reports of every level made since a moment."""
+    rows = await db.scalars(
+        select(MiraExamAttempt).where(MiraExamAttempt.user_id == user_id, MiraExamAttempt.created_at >= since)
+    )
+    return rows.all()

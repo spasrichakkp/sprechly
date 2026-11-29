@@ -88,28 +88,44 @@ def from_marked_gaps(section: MockSection, data: dict[str, Any]) -> dict[str, An
     spec = SECTIONS[section]
     explanations = [str(item) for item in data.get("explanations") or []]
     gaps: list[dict[str, Any]] = []
+    banked: set[str] = set()  # Teil 2: each word of the bank stands once
+    marked = 0
 
     def to_marker(match: re.Match[str]) -> str:
+        nonlocal marked
+        explanation = explanations[marked] if marked < len(explanations) else ""
+        marked += 1
         parts = [part.strip() for part in match.group(1).split("|") if part.strip()]
         if not parts or len(gaps) >= spec["items"]:
             return parts[0] if parts else ""
-        explanation = explanations[len(gaps)] if len(gaps) < len(explanations) else ""
+        if section is MockSection.SPRACHBAUSTEINE_2:
+            if parts[0].casefold() in banked:
+                return parts[0]  # a spare gap takes its place
+            banked.add(parts[0].casefold())
         gaps.append({"options": parts, "answer": "a", "explanation": explanation[:400]})
         return f"[{spec['first'] + len(gaps) - 1}]"
 
     result = {key: value for key, value in data.items() if key not in ("explanations", "distractors")}
     result["text"] = _MARKED_GAP.sub(to_marker, data["text"])
     if len(gaps) < spec["items"]:
+        distinct = ", a different word in every gap" if section is MockSection.SPRACHBAUSTEINE_2 else ""
         raise ValueError(
             f"the text has only {len(gaps)} gaps written in braces {{…}}; it needs {spec['items'] + EXTRA_GAPS} "
-            f"(at least {spec['items']}): put braces around more single words of the text"
+            f"(at least {spec['items']}): put braces around more single words of the text{distinct}"
         )
     if section is MockSection.SPRACHBAUSTEINE_1:
         result["gaps"] = gaps
         return result
-    distractors = [str(word).strip() for word in data.get("distractors") or [] if str(word).strip()]
+    distractors: list[str] = []
+    for word in (str(entry).strip() for entry in data.get("distractors") or []):
+        if word and word.casefold() not in banked:
+            banked.add(word.casefold())
+            distractors.append(word)
     if len(distractors) < DISTRACTORS:
-        raise ValueError(f"give {DISTRACTORS} distractors (words that fit no gap); you gave {len(distractors)}")
+        raise ValueError(
+            f"give {DISTRACTORS} distractors (words that fit no gap), different from each other and from the "
+            f"gap words; only {len(distractors)} are usable"
+        )
     result["words"] = [gap["options"][0] for gap in gaps] + distractors[:DISTRACTORS]
     result["gaps"] = [
         {"answer": LETTERS[index], "explanation": gap["explanation"]} for index, gap in enumerate(gaps)

@@ -18,8 +18,15 @@ from pipecat.processors.aggregators.llm_response_universal import LLMContextAggr
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams
 from starlette.websockets import WebSocketState
 
+from app.content.exam_b2_telc import TELC
 from app.core.config import settings
+from app.services.bausteine.voice import BrickGoalRelay
+from app.services.exam.announce import round_section_event
+from app.services.exam.room_gate import ExamRoomGate, full_exam_gate
+from app.services.exam.script import ScriptRun, build_script
+from app.services.exam.script_gate import ScriptGate
 from app.services.exam.stages import B2Teil1StageGate, B2Teil1Stages
+from app.services.exam.topics import b2_format
 from app.services.learner.identity import DEFAULT_LEARNER_NAME
 from app.services.live.pipecat import diagnostics
 from app.services.live.pipecat.board import MiraPedagogyProcessor
@@ -29,7 +36,7 @@ from app.services.live.pipecat.components import (
     mira_llm,
     report_provider_errors,
 )
-from app.services.live.pipecat.corrections import LearnerCorrectionRelay
+from app.services.live.pipecat.corrections import LearnerCorrectionRelay, last_reply
 from app.services.live.pipecat.limits import LiveCallLimits
 from app.services.live.pipecat.round_end import MiraTurnStopStrategy, RoundEnd
 from app.services.live.pipecat.serializer import MiraWebsocketFrameSerializer
@@ -60,6 +67,7 @@ class PipecatCallOptions:
     learner_name: str
     exam_stage: str | None
     exam_stage_elapsed: float
+    exam_step: int
     who_starts: str
     resume_session: bool
     conversation_history: list[dict[str, str]] | None
@@ -69,6 +77,7 @@ class PipecatCallOptions:
     tts_volume: str
     tts_pitch: str
     openrouter_key: str = field(default="", repr=False)
+    exam_full_topics: tuple[str, ...] = ()  # full B2 exam: the tasks of Teil 1-3
 
     @property
     def mira_opens_exam(self) -> bool:
@@ -80,7 +89,12 @@ class PipecatCallOptions:
 
     @property
     def is_b2_teil1_partner(self) -> bool:
-        return self.exam_mode == "partner" and self.exam_level == "B2" and self.exam_teil == 1
+        return (
+            self.exam_mode == "partner"
+            and self.exam_level == "B2"
+            and self.exam_teil == 1
+            and b2_format(1, self.exam_topic) != TELC  # the telc format is a script, not examiner stages
+        )
 
 
 class PipecatCall:
@@ -94,8 +108,10 @@ class PipecatCall:
         on_board_action: Callable[[dict[str, Any]], Any] | None,
         on_transcript: Callable[[str, str], Any] | None,
         on_learner_correction: Callable[[dict[str, Any]], Any] | None,
+        brick_goals: BrickGoalRelay | None = None,
     ) -> None:
         self.websocket = websocket
+        self.brick_goals = brick_goals
         self.session_id = session_id
         self.options = options
         self.on_board_action = on_board_action
@@ -117,6 +133,7 @@ class PipecatCall:
             on_correction=on_learner_correction,
             enabled=options.exam_mode is None,
             api_key=options.openrouter_key,
+            level=options.exam_level,
         )
         self.call_limits = LiveCallLimits(
             session_id=session_id,
@@ -127,12 +144,15 @@ class PipecatCall:
         )
         self.serializer.on_learner_text = self._typed_learner_text
         self.round_end = RoundEnd(session_id, self.send, None, self.current_turn_id)
-        self.serializer.on_finish = self.round_end.request
-        self.serializer.on_response = self.call_limits.on_response
+        self.serializer.on_finish = self._finish_round
+        self.serializer.on_response = self._mira_response
+        self.serializer.on_stall = self._stalled
+        self.serializer.on_step_done = self._talk_done
         self.context = call_context(
             options.instructions, options.conversation_history, options.resume_session
         )
         self.stage_gate = self._b2_teil1_gate()
+        self.script_gate = self._script_gate()
         self.model = model_chain(settings.MIRA_PIPECAT_MODEL)[0]
         # Match the replay button's exact voice and delivery settings.
         self.voice = options.tts_voice or settings.MIRA_PIPECAT_TTS_VOICE
@@ -152,6 +172,23 @@ class PipecatCall:
             stage_elapsed=options.exam_stage_elapsed,
         )
         return B2Teil1StageGate(stages, self.context, self.send)
+
+    def _script_gate(self) -> ScriptGate | None:
+        """The telc course of a partner round (B1 Teil 1-3, B2 Teil 2-3): the server moves Mira
+        from step to step by the learner's turns (see app.services.exam.script)."""
+        options = self.options
+        if options.exam_mode != "partner" or not options.exam_teil:
+            return None
+        if options.exam_full_topics and options.exam_level == "B2":
+            return full_exam_gate(
+                options.exam_full_topics, options.learner_name, options.exam_step, options.tts_voice,
+                self.context, self.send,
+            )
+        steps = build_script(options.exam_level, options.exam_teil, options.exam_topic, options.learner_name)
+        if steps is None:
+            return None
+        run = ScriptRun(steps, options.learner_name, options.exam_step)
+        return ScriptGate(run, self.context, self.send)
 
     def current_turn_id(self) -> int:
         return self.serializer.current_turn_id
@@ -213,10 +250,10 @@ class PipecatCall:
         if not settings.DEEPGRAM_API_KEY or not options.openrouter_key:
             raise ValueError("Pipecat requires DEEPGRAM_API_KEY and the learner's OpenRouter key")
         stt = _create_mira_deepgram_stt(
-            settings.DEEPGRAM_API_KEY, options.exam_topic, options.learner_name
+            settings.DEEPGRAM_API_KEY, options.exam_topic, options.learner_name, self.session_id
         )
-        # Mira's own 1C presentation in B2 Teil 1 needs room for five or six sentences.
-        llm = mira_llm(options.openrouter_key, max_tokens=450 if self.stage_gate else 250)
+        # Mira's own presentation in B2 Teil 1 needs room for five or six sentences.
+        llm = mira_llm(options.openrouter_key, max_tokens=450 if self.stage_gate or self.script_gate else 250)
         tts_stage = create_mira_tts(
             voice=self.voice,
             rate=options.tts_rate,
@@ -237,6 +274,7 @@ class PipecatCall:
                 *([stt, self.transcription_quality] if stt else []),
                 user_aggregator,
                 *([self.stage_gate] if self.stage_gate else []),
+                *([self.script_gate] if self.script_gate else []),
                 self.round_end,
                 llm,
                 pedagogy,
@@ -292,6 +330,8 @@ class PipecatCall:
         finally:
             self.call_limits.stop()
             self.round_end.stop()
+            if self.script_gate:
+                self.script_gate.close()
             self.learner_corrections.close()
             # Hung up while Mira was still speaking: her reply is on screen, so save it.
             await asyncio.shield(self.serializer.replies.flush())
@@ -323,9 +363,28 @@ class PipecatCall:
 
     # ── Learner turns ─────────────────────────────────────────────────────
 
+    def _mira_response(self, phase: str) -> None:
+        self.call_limits.on_response(phase)
+        if isinstance(self.script_gate, ExamRoomGate):
+            self.script_gate.mira_response(phase)
+
+    async def _stalled(self) -> None:
+        if isinstance(self.script_gate, ExamRoomGate) and not self.round_end.closing:
+            await self.script_gate.stall()
+
+    def _finish_round(self) -> None:
+        if self.script_gate:
+            self.script_gate.close()
+        self.round_end.request()
+
+    async def _talk_done(self) -> None:
+        if self.script_gate and not self.round_end.closing:
+            self.call_limits.touch()
+            await self.script_gate.finish_talk()
+
     def _typed_learner_text(self, text: str, turn_id: int) -> None:
         self.call_limits.touch()
-        self.learner_corrections.check(text, turn_id)
+        self.learner_corrections.check(text, turn_id, spoken=False, said_before=last_reply(self.context))
 
     async def _learner_turn_started(self, _aggregator: Any, _strategy: Any) -> None:
         diagnostics.log_event(
@@ -335,6 +394,8 @@ class PipecatCall:
         self.round_end.learner_turn_started()
         if self.stage_gate:
             await self.stage_gate.learner_turn_started()
+        if self.script_gate:
+            self.script_gate.learner_turn_started()
 
     async def _learner_turn_stopped(self, _aggregator: Any, _strategy: Any, message: Any) -> None:
         try:
@@ -346,6 +407,8 @@ class PipecatCall:
     async def _report_learner_turn(self, content: str) -> None:
         # During the B2 Teil 1 talk the turn is kept but Mira does not reply.
         reply_held = bool(self.stage_gate and self.stage_gate.stages.holds_reply())
+        if self.script_gate:
+            reply_held = self.script_gate.reply_held(content)
         if self.stage_gate:
             await self.stage_gate.learner_turn_stopped()
         quality = self.transcription_quality.finish_turn()
@@ -372,7 +435,9 @@ class PipecatCall:
             await self.on_transcript("user", turn.text)
         # Possibly misheard words must never be marked as the learner's mistakes.
         if turn.text and not turn.partly_unsure:
-            self.learner_corrections.check(turn.text, turn_id)
+            self.learner_corrections.check(turn.text, turn_id, said_before=last_reply(self.context))
+            if self.brick_goals:
+                self.brick_goals.heard(turn.text, turn_id, self.send)
         await self.send(
             {
                 "type": "user_speech_stop",
@@ -386,6 +451,8 @@ class PipecatCall:
                 "reply_held": reply_held,
             }
         )
+        if self.script_gate:
+            self.script_gate.turn_reported()
 
     # ── Call lifecycle ────────────────────────────────────────────────────
 
@@ -435,6 +502,8 @@ class PipecatCall:
         self.call_limits.start()
         if self.stage_gate:
             await self.stage_gate.resume()
+        if self.script_gate:
+            await self.script_gate.resume()
         if self.options.resume_session and self.context.messages[-1].get("role") == "user":
             diagnostics.log_event(
                 "pending_response_resumed",
@@ -448,6 +517,13 @@ class PipecatCall:
 
     async def _open_exam(self) -> None:
         options = self.options
+        if isinstance(self.script_gate, ExamRoomGate):
+            await self.script_gate.open()  # the examiner opens, not Mira
+            return
+        if options.exam_mode == "partner" and options.exam_teil in (1, 2, 3):
+            await self.send(await round_section_event(
+                options.exam_level, options.exam_teil, options.exam_topic, self.voice
+            ))
         starter = exam_starter(
             options.exam_mode or "",
             options.exam_teil or 0,
@@ -478,6 +554,8 @@ async def run_pipecat_session(
     learner_name: str = DEFAULT_LEARNER_NAME,
     exam_stage: str | None = None,
     exam_stage_elapsed: float = 0.0,
+    exam_step: int = 0,
+    exam_full_topics: tuple[str, ...] = (),
     who_starts: str = "mira",
     resume_session: bool = False,
     conversation_history: list[dict[str, str]] | None = None,
@@ -488,6 +566,7 @@ async def run_pipecat_session(
     tts_volume: str = "+25%",
     tts_pitch: str = "+0Hz",
     openrouter_key: str = "",
+    brick_goals: BrickGoalRelay | None = None,
 ) -> None:
     """Run one real-time Pipecat call on the WebSocket until it ends."""
     diagnostics.ensure_voice_log()
@@ -504,6 +583,8 @@ async def run_pipecat_session(
         learner_name=learner_name,
         exam_stage=exam_stage,
         exam_stage_elapsed=exam_stage_elapsed,
+        exam_step=exam_step,
+        exam_full_topics=exam_full_topics,
         who_starts=who_starts,
         resume_session=resume_session,
         conversation_history=conversation_history,
@@ -521,5 +602,6 @@ async def run_pipecat_session(
         on_board_action=on_board_action,
         on_transcript=on_transcript,
         on_learner_correction=on_learner_correction,
+        brick_goals=brick_goals,
     )
     await call.run()

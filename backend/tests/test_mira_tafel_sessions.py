@@ -12,7 +12,7 @@ SESSION_B = "tafel-1791000900000-bbbbbb"
 
 
 def _fake_analyzer(monkeypatch) -> None:
-    async def fake_analyze(text: str, api_key: str | None = None) -> LiveCorrection | None:
+    async def fake_analyze(text: str, api_key: str | None = None, **given) -> LiveCorrection | None:
         if "gehen" not in text:
             return None
         return LiveCorrection(
@@ -23,6 +23,18 @@ def _fake_analyzer(monkeypatch) -> None:
         )
 
     monkeypatch.setattr(checks, "analyze_learner_turn", fake_analyze)
+
+
+@pytest.mark.asyncio
+async def test_a_session_counts_its_better_versions_apart_from_mistakes(client):
+    for item_id, kind in (("learner-correction-r-1", "rewrite"), ("learner-correction-r-2", "rewrite")):
+        await client.post("/api/mira/whiteboard/item", json={
+            "id": item_id, "item_type": "learner_correction", "created_by": "mira",
+            "data": {"kind": kind, "fixes": [], "source": "live", "tafel_session_id": SESSION_A},
+        })
+
+    [session] = (await client.get("/api/mira/tafel/sessions")).json()
+    assert (session["correction_count"], session["rewrite_count"], session["fix_count"]) == (2, 2, 0)
 
 
 @pytest.mark.asyncio
@@ -47,6 +59,7 @@ async def test_each_session_has_its_own_tafel(client, monkeypatch):
     assert by_id[SESSION_B]["kinds"] == ["b1"]
     assert by_id[SESSION_A]["correction_ids"] == [typed_id]
     assert by_id[SESSION_A]["fix_count"] == 1
+    assert by_id[SESSION_A]["rewrite_count"] == 0
 
     board_a = (await client.get(f"/api/mira/whiteboard?tafel_session_id={SESSION_A}")).json()
     board_b = (await client.get(f"/api/mira/whiteboard?tafel_session_id={SESSION_B}")).json()

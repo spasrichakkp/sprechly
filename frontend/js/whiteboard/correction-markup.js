@@ -1,4 +1,5 @@
-/* The learner-correction card: red pen over the mistake, the fix above it, one note per fix. */
+/* The learner-correction card. A well-built sentence gets the red pen over each mistake, the
+   fix above it and one note per fix; any other sentence just gets the better way to say it. */
 import { escapeHTML as escapeHtml } from '../shared/html.js';
 import { findChangedSentenceTokens, normalizeSentenceToken, splitSentenceTokens } from './sentence-analysis.js';
 
@@ -34,7 +35,32 @@ export function locateFragment(tokens, fragment, taken = new Set()) {
   return null;
 }
 
+const DELETE_BUTTON = '<button class="wb-item-btn wb-btn-delete" title="Korrektur entfernen" aria-label="Korrektur entfernen">✕</button>';
+
+function buildRewriteMarkup(data) {
+  return `
+    <div class="wb-item-header lc-header">
+      <span class="wb-author-badge mira">💬 Besser gesagt</span>
+      ${DELETE_BUTTON}
+    </div>
+    <div class="lc-row">
+      <span class="lc-label">Du hast gesagt</span>
+      <p class="lc-sentence lc-heard">${escapeHtml(data.original)}</p>
+    </div>
+    <div class="lc-row">
+      <span class="lc-label">So sagt man es</span>
+      <p class="lc-sentence lc-better"><mark class="lc-hl" style="--lc-delay:0s">${escapeHtml(data.corrected)}</mark></p>
+    </div>
+    ${data.tip ? `
+      <div class="lc-rule lc-tip" style="--lc-delay:0.5s">
+        <span class="lc-rule-name">💡 Tipp</span>
+        <p>${escapeHtml(data.tip)}</p>
+      </div>` : ''}
+  `;
+}
+
 export function buildLearnerCorrectionMarkup(data) {
+  if (data.kind === 'rewrite') return buildRewriteMarkup(data);
   const said = splitSentenceTokens(data.original);
   const right = splitSentenceTokens(data.corrected);
   const fixes = data.fixes || [];
@@ -124,7 +150,8 @@ export function buildLearnerCorrectionMarkup(data) {
     <div class="wb-item-header lc-header">
       <span class="wb-author-badge mira">✏️ Mira korrigiert</span>
       ${ruleCount ? `<span class="lc-count">${ruleCount} Fehler · ${ruleNames === 1 ? '1 Regel' : `${ruleNames} Regeln`}</span>` : ''}
-      <button class="wb-item-btn wb-btn-delete" title="Korrektur entfernen" aria-label="Korrektur entfernen">✕</button>
+      ${ruleCount ? '<button class="wb-item-btn wb-btn-practice" type="button" title="Die Fehler dieses Satzes selbst korrigieren">✍️ Üben</button>' : ''}
+      ${DELETE_BUTTON}
     </div>
     <div class="lc-row">
       <span class="lc-label">Du hast gesagt</span>

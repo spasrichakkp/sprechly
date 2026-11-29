@@ -14,11 +14,10 @@ def test_unknown_or_missing_levels_are_b1():
 
 
 @pytest.mark.asyncio
-async def test_switching_level_changes_scenarios_lesson_and_moves_the_exam_scenario(client):
+async def test_switching_level_changes_scenarios_and_moves_the_exam_scenario(client):
     await client.post("/api/mira/scenarios/select/goethe_b1_praesentation")
     b1_ids = {s["id"] for s in (await client.get("/api/mira/scenarios")).json()}
     assert "goethe_b1_praesentation" in b1_ids and "telc_b2_praesentation" not in b1_ids
-    assert (await client.get("/api/mira/lesson")).json()["level"] == "B1"
 
     switched = (await client.post("/api/mira/character", json={"exam_level": "B2"})).json()
     assert switched["exam_level"] == "B2"
@@ -29,14 +28,6 @@ async def test_switching_level_changes_scenarios_lesson_and_moves_the_exam_scena
     assert "goethe_b1_praesentation" not in ids
     assert "flat_hunting" in ids  # everyday scenarios stay at both levels
     assert next(s for s in scenarios if s["is_active"])["id"] == "telc_b2_praesentation"
-
-    lesson = (await client.get("/api/mira/lesson")).json()
-    assert lesson["level"] == "B2"
-    first = lesson["exercises"][0]
-    result = await client.post(
-        "/api/mira/exercise", json={"exercise_id": first["id"], "student_answer": first["correct_answer"]}
-    )
-    assert result.json()["correct"] is True
 
     back = (await client.post("/api/mira/character", json={"exam_level": "B1"})).json()
     assert back["active_scenario_id"] == "goethe_b1_praesentation"

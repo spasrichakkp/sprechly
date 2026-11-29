@@ -1,5 +1,8 @@
 """B2 speaking-practice tasks in the format of the telc B2 exam held at the Eurasia Institut.
 
+This is the "eurasia" format. ``exam_b2_telc`` adds the standard telc B2 oral exam ("telc") as a second
+format; ``B2_EXAM_TOPICS`` below holds both (every item has a ``variant``).
+
 Source: telc_B2.pdf in the project root ("Mündlicher Ausdruck", ca. 15 minutes):
 Teil 1 Über ein Thema sprechen (+ 1B Prüferfragen, + 1C Erläuterung eines Aspekts),
 Teil 2 Smalltalk unter Kommilitonen, Teil 3 Gemeinsam etwas planen. The pass mark is
@@ -9,6 +12,7 @@ Teil 2 Smalltalk unter Kommilitonen, Teil 3 Gemeinsam etwas planen. The pass mar
 from collections.abc import Mapping
 from typing import Any
 
+from app.content.exam_b2_telc import merge_formats
 from app.core.immutable import freeze
 
 # B2 speaking practice in the format of the telc B2 exam held at the Eurasia Institut
@@ -20,10 +24,16 @@ from app.core.immutable import freeze
 # The eight Teil 1 topics and the Teil 2/3 examples are taken word for word from the PDF;
 # further Teil 2 inputs and Teil 3 tasks follow the same pattern. Mira is both the
 # examiner and the partner (TN B). Practice only, not the official exam.
-B2_EXAM_TOPICS: Mapping[str, Mapping[str, Any]] = freeze({
+_EURASIA_PARTS: Mapping[str, Mapping[str, Any]] = {
     "1": {
         "title": "Teil 1: Über ein Thema sprechen",
         "short_title": "Teil 1: Über ein Thema sprechen",
+        "briefing": [
+            {"who": "du", "text": "1A: Halte ca. 2 Minuten lang deine Präsentation. Mira unterbricht dich nicht."},
+            {"who": "mira", "text": "1B: Mira fragt als Prüferin zweimal nach."},
+            {"who": "mira", "text": "1C: Mira präsentiert als deine Partnerin. Mach dir Notizen."},
+            {"who": "du", "text": "Erkläre in ca. ½ Minute den genannten Punkt aus Miras Vortrag."},
+        ],
         "subtitle": "Präsentation · Prüferfragen · Aspekt erläutern",
         # Backstop only: the server moves through 1A/1B/1C and ends Teil 1 itself.
         "duration_seconds": 480,
@@ -123,6 +133,11 @@ B2_EXAM_TOPICS: Mapping[str, Mapping[str, Any]] = freeze({
     "2": {
         "title": "Teil 2: Mit Kommilitoninnen und Kommilitonen sprechen",
         "short_title": "Teil 2: Smalltalk unter Kommilitonen",
+        "briefing": [
+            {"who": "du", "text": "Eröffne das Pausengespräch mit deinem Satz und deiner Frage."},
+            {"who": "mira", "text": "Mira reagiert, fragt nach und bringt ihr eigenes Thema ein."},
+            {"who": "beide", "text": "Tauscht Erfahrungen aus und rundet das Gespräch freundlich ab."},
+        ],
         "subtitle": "Pausengespräch aus einem Input",
         "duration_seconds": 180,
         "format": (
@@ -220,6 +235,11 @@ B2_EXAM_TOPICS: Mapping[str, Mapping[str, Any]] = freeze({
     "3": {
         "title": "Teil 3: Gemeinsam etwas planen",
         "short_title": "Teil 3: Gemeinsam etwas planen",
+        "briefing": [
+            {"who": "mira", "text": "Mira nennt die Aufgabe und macht den ersten Vorschlag."},
+            {"who": "beide", "text": "Geht die Punkte durch: vorschlagen, abwägen, begründet widersprechen."},
+            {"who": "du", "text": "Bestätige am Ende den Plan: wann, wo, wer macht was?"},
+        ],
         "subtitle": "Vorschläge machen & einen Plan entwickeln",
         "duration_seconds": 300,
         "format": (
@@ -321,4 +341,7 @@ B2_EXAM_TOPICS: Mapping[str, Mapping[str, Any]] = freeze({
             },
         ],
     },
-})
+}
+
+
+B2_EXAM_TOPICS: Mapping[str, Mapping[str, Any]] = freeze(merge_formats(_EURASIA_PARTS))

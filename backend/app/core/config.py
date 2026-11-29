@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # Every OpenRouter call tries free models first, then MIRA_FALLBACK_MODEL (at most 3
     # models in all: OpenRouter's limit). A feature setting left empty uses MIRA_FREE_MODELS;
     # set one to a comma-separated list to give that feature its own models.
-    MIRA_FREE_MODELS: str = "nvidia/nemotron-3.5-super-vl:free,nvidia/nemotron-3-super-120b-a12b:free"
+    MIRA_FREE_MODELS: str = "nvidia/nemotron-3.5-super-vl:free,openrouter/free"  # openrouter/free: any free model
     MIRA_FALLBACK_MODEL: str = "openrouter/auto"  # only when every free model fails or is rate-limited
     # openrouter/auto stays in the cheapest band and never picks these (wildcards allowed).
     MIRA_AUTO_ROUTER_COST_TIER: str = "low"

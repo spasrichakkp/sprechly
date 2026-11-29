@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.mira import MiraWhiteboardItem
 from app.repositories import whiteboard as whiteboard_repo
 from app.schemas.common import TAFEL_SESSION_ID_PATTERN  # noqa: F401 (re-exported for callers)
+from app.schemas.tafel import CorrectionKind
 
 LEGACY_PREFIX = "legacy-"
 # Notes that older live calls generated from Mira's own replies; never shown again.
@@ -61,6 +62,7 @@ class TafelSessionGroup:
             "kinds": kinds,
             "correction_count": len(corrections),
             "fix_count": sum(len(data.get("fixes") or []) for _, data in corrections),
+            "rewrite_count": sum(data.get("kind") == CorrectionKind.REWRITE for _, data in corrections),
             "item_count": len(self.items),
             "correction_ids": [it.id for it, _ in corrections],
         }

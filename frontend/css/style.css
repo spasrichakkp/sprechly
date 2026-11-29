@@ -620,20 +620,13 @@ body {
   gap: 0.75rem;
 }
 
-/* ── Lesson Player & Hint Ladder ───────────────────────── */
+/* ── Cards (settings) and the level tag ────────────────── */
 .lesson-card {
   background: var(--bg-secondary);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   padding: 1.5rem;
   margin-bottom: 1.5rem;
-}
-
-.lesson-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
 }
 
 .level-tag {
@@ -643,78 +636,6 @@ body {
   font-size: 0.75rem;
   padding: 0.15rem 0.5rem;
   border-radius: 4px;
-}
-
-.vocab-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-
-.vocab-pill {
-  background: var(--bg-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  padding: 0.6rem 0.8rem;
-}
-
-.vocab-word {
-  font-weight: 700;
-  color: var(--accent-cyan);
-}
-
-.exercise-container {
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 1.25rem;
-  margin-top: 1rem;
-}
-
-.exercise-opts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin: 1rem 0;
-}
-
-.opt-btn {
-  background: var(--bg-primary);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius-sm);
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.opt-btn:hover {
-  border-color: var(--accent-cyan);
-}
-
-.opt-btn.selected {
-  background: rgba(6, 182, 212, 0.15);
-  border-color: var(--accent-cyan);
-}
-
-/* Hint Ladder Component */
-.hint-ladder-box {
-  margin-top: 1rem;
-  background: rgba(245, 158, 11, 0.08);
-  border: 1px dashed rgba(245, 158, 11, 0.35);
-  border-radius: var(--radius-sm);
-  padding: 1rem;
-}
-
-.hint-step-item {
-  padding: 0.5rem 0;
-  border-bottom: 1px solid rgba(245, 158, 11, 0.15);
-}
-
-.hint-step-item:last-child {
-  border-bottom: none;
 }
 
 /* ── SRS Flashcard Deck ────────────────────────────────── */
@@ -800,27 +721,6 @@ body {
 }
 
 /* ── Scenario Picker & Studio Toggle Header Buttons ── */
-.btn-scenario-picker {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: rgba(139, 92, 246, 0.15);
-  color: #c4b5fd;
-  border: 1px solid rgba(139, 92, 246, 0.35);
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--radius-sm);
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.btn-scenario-picker:hover {
-  background: rgba(139, 92, 246, 0.25);
-  border-color: #a78bfa;
-  color: #fff;
-}
-
 .btn-studio-toggle {
   display: flex;
   align-items: center;
@@ -2048,6 +1948,10 @@ body {
 .lc-rule p,
 .lc-structure p { margin: 0.15rem 0 0; font-size: 0.86rem; color: #1e293b; }
 .lc-rule .lc-example { color: #047857; font-style: italic; }
+/* Rewrite card: what was said (plain, no red pen) and the better way to say it. */
+.wb-learner-correction .lc-heard { font-size: 0.95rem; color: #64748b; }
+.wb-learner-correction .lc-better { font-size: 1.22rem; font-weight: 600; }
+.lc-better .lc-hl { box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
 /* Drawing sequence: pen stroke → handwriting → highlighter → notes. */
 .wb-learner-correction.is-animating { animation: lc-card-in 0.35s ease-out both; }
@@ -2057,7 +1961,8 @@ body {
 .is-animating .lc-num { animation: lc-fade 0.2s ease-out both; animation-delay: calc(var(--lc-delay) + 1.2s); }
 .is-animating .lc-hl { animation: lc-marker 0.6s ease-in-out both; animation-delay: calc(var(--lc-delay) + 0.4s); }
 .is-animating .lc-notes li,
-.is-animating .lc-structure { animation: lc-fade 0.35s ease-out both; animation-delay: calc(var(--lc-delay) + 0.4s); }
+.is-animating .lc-structure,
+.is-animating .lc-tip { animation: lc-fade 0.35s ease-out both; animation-delay: calc(var(--lc-delay) + 0.4s); }
 
 @keyframes lc-card-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes lc-pen-stroke { from { stroke-dashoffset: 140; } }
@@ -2074,6 +1979,7 @@ body {
   .is-animating .lc-hl,
   .is-animating .lc-notes li,
   .is-animating .lc-structure,
+  .is-animating .lc-tip,
   .is-animating .lc-wrong-long { animation: none; }
 }
 
@@ -2101,6 +2007,9 @@ body {
 .tafel-toast-body { flex: 1; min-width: 0; margin: 0; font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tafel-toast-fix { color: var(--m-muted, #a8b3c6); }
 .tafel-toast-fix s { color: #dc2626; }
+.tafel-toast.is-better { border-radius: 16px; }
+.tafel-toast.is-better .tafel-toast-body { white-space: normal; line-height: 1.45; }
+.tafel-toast.is-better .tafel-toast-fix { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .tafel-toast-open {
   font: inherit;
   font-size: 0.8rem;

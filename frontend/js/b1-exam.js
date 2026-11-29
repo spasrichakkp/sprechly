@@ -2,7 +2,7 @@
 import { populateMicrophoneSelect } from './mic-helper.js';
 import { installMethods } from './shared/methods.js';
 import { sessionStore } from './exam/session-store.js';
-import { examTasks } from './exam/tasks.js';
+import { examTasks, storedExamFormat } from './exam/tasks.js';
 import { examCall } from './exam/call.js';
 import { examRound } from './exam/round.js';
 import { examCallEvents } from './exam/call-events.js';
@@ -10,6 +10,11 @@ import { examPlayback } from './exam/playback.js';
 import { examTranscript } from './exam/transcript.js';
 import { examReport } from './exam/report.js';
 import { examHistory } from './exam/history.js';
+import { examFull } from './exam/full-exam.js';
+import { examFullView } from './exam/full-exam-view.js';
+import { examLobby } from './exam/lobby.js';
+import { examRecords } from './exam/oral-records.js';
+import { examStage } from './exam/stage.js';
 
 export class MiraB1ExamController {
   constructor(app) {
@@ -19,12 +24,19 @@ export class MiraB1ExamController {
     this.activeTeil = 1;
     this.activeMode = 'partner'; // 'partner' | 'teacher'
     this.whoStarts = 'mira'; // 'mira' | 'user'
-    this.topicsData = null;
+    this.topicsData = null; // the loaded level's Teile in the chosen format (see topicsForFormat)
+    this.topicsRaw = null; // as the server sent them, both B2 formats
+    this.examFormat = storedExamFormat(); // B2 only: 'eurasia' | 'telc'
     this.currentTopicId = null;
     this.isExamRunning = false;
+    this.full = null; // the full B2 exam simulation: preparation, exam room, result
+    this.speaker = ''; // who is heard in a call: 'mira', 'examiner', 'announcement' or nobody
+    this.announcing = false;
+    this.oralExams = []; // saved full exams, newest first
+    this.oralRecord = null; // the running full exam's record
     this.isMuted = false;
-    this.timerRemaining = 120;
-    this.timerTotal = 120;
+    this.timerRemaining = 180;
+    this.timerTotal = 180;
     this.timerInterval = null;
     this.timerDrainTimeout = null;
     this.timerDrainPending = false;
@@ -62,7 +74,6 @@ export class MiraB1ExamController {
     });
     if (recoveredSession) this.saveTranscriptsToStorage();
     this.currentSession = null;
-    this.viewingSession = null;
     // Server copy of practice rounds (localStorage is only an offline cache).
     this.sessionSyncTimers = new Map();
     this.sessionSyncInFlight = new Map();
@@ -75,7 +86,10 @@ export class MiraB1ExamController {
     this.editingTurnIndex = null;
     this.isSpickzettelOpen = false;
     this.isHistoryOpen = false;
-    this.historyFilterTeil = null;
+    this.historyFilter = 'all';
+    this.historyOpen = null;
+    this.historyReports = [];
+    this.historyRequest = 0;
     this.currentTurnId = 1;
     this.audioSources = new Set();
     this.nextAudioTime = 0;
@@ -131,6 +145,7 @@ export class MiraB1ExamController {
     this.updateTimerDisplay();
     this.updatePracticeRoundCount();
     this.ifRenderTranscript();
+    void this.loadOralExams().then(() => this.renderHero());
   }
 
   bindDomElements() {
@@ -147,6 +162,10 @@ export class MiraB1ExamController {
     this.btnNextTeil = document.getElementById('btn-exam-next-teil');
     this.btnEvaluate = document.getElementById('btn-exam-evaluate');
     this.btnHistory = document.getElementById('btn-exam-history');
+    this.viewButtons = document.querySelectorAll('.exam-view-btn');
+    this.examRoot = document.getElementById('exam-root');
+    this.heroPanel = document.getElementById('exam-hero');
+    this.announceOverlay = document.getElementById('exam-announce');
     this.taskSheetContainer = document.getElementById('exam-task-content');
     this.transcriptBox = document.getElementById('exam-transcript-box');
     this.scorecardContainer = document.getElementById('exam-scorecard-section');
@@ -154,6 +173,11 @@ export class MiraB1ExamController {
     this.sessionCount = document.getElementById('exam-session-count');
     this.examStatusLabel = document.getElementById('exam-status-label');
     this.stageBanner = document.getElementById('exam-stage-banner');
+    this.scriptPanel = document.getElementById('exam-script');
+    this.starterToggle = document.getElementById('exam-starter-toggle');
+    this.fullPanel = document.getElementById('exam-full');
+    this.examScript = [];
+    this.examStep = 0;
     this.stageLabel = document.getElementById('exam-stage-label');
     this.stageClock = document.getElementById('exam-stage-clock');
     this.micSelect = document.getElementById('exam-mic-select');
@@ -190,7 +214,11 @@ export class MiraB1ExamController {
     this.btnInterrupt?.addEventListener('click', () => this.interrupt());
     this.btnNextTeil?.addEventListener('click', () => this.nextTeil());
     this.btnEvaluate?.addEventListener('click', () => this.evaluateExam());
-    this.btnHistory?.addEventListener('click', () => this.toggleHistory());
+    this.viewButtons?.forEach(button => {
+      button.addEventListener('click', () => this.setView(button.dataset.examView));
+    });
+    this.historyContainer?.addEventListener('click', event => void this.handleHistoryClick(event));
+    this.announceOverlay?.addEventListener('click', () => this.hideAnnouncement());
   }
 
   setStarter(starter) {
@@ -202,17 +230,20 @@ export class MiraB1ExamController {
     });
   }
 
+  // While a call runs, the mode, microphone, format and history stay as they are.
   setExamControlsDisabled(disabled) {
-    [this.modePartnerBtn, this.modeTeacherBtn, ...this.starterChips].forEach(control => {
+    [this.modePartnerBtn, this.modeTeacherBtn, this.btnHistory, ...this.starterChips].forEach(control => {
       if (control) control.disabled = disabled;
     });
+    if (this.examRoot?.dataset) this.examRoot.dataset.running = String(disabled);
+    this.renderHero();
     if (this.micSelect) this.micSelect.disabled = disabled;
     const topicSelect = document.getElementById('exam-topic-select');
     if (topicSelect) topicSelect.disabled = disabled;
   }
 
   clearCurrentTranscript() {
-    if (this.viewingSession || !this.currentSession || this.currentSession.teil !== this.activeTeil) return;
+    if (!this.currentSession || this.currentSession.teil !== this.activeTeil) return;
     if (!this.currentSession.turns?.length) return;
     if (confirm('Möchtest du nur das aktuelle Gespräch leeren? Frühere Gesprächsrunden bleiben im Verlauf.')) {
       this.currentSession.turns = [];
@@ -225,4 +256,5 @@ export class MiraB1ExamController {
   }
 }
 
-installMethods(MiraB1ExamController, sessionStore, examTasks, examCall, examRound, examCallEvents, examPlayback, examTranscript, examReport, examHistory);
+installMethods(MiraB1ExamController, sessionStore, examTasks, examLobby, examCall, examRound, examCallEvents,
+  examPlayback, examStage, examTranscript, examReport, examHistory, examFull, examFullView, examRecords);

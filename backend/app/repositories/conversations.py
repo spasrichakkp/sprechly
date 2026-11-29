@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import and_, case, func, select
@@ -194,3 +195,13 @@ async def message_count(db: AsyncSession, user_id: int, exclude_conversation_id:
         .where(*_mira_messages(user_id, exclude_conversation_id))
     )
     return int(count or 0)
+
+
+async def learner_message_times(db: AsyncSession, user_id: int, since: datetime) -> list[datetime]:
+    """When the learner said or typed something to Mira (Einfach Reden), since a moment."""
+    rows = await db.scalars(
+        select(ChatHistory.created_at)
+        .join(Conversation, Conversation.id == ChatHistory.conversation_id)
+        .where(*_mira_messages(user_id, None), ChatHistory.role == "user", ChatHistory.created_at >= since)
+    )
+    return list(rows.all())

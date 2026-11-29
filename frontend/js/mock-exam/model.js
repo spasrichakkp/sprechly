@@ -1,23 +1,28 @@
-/* Modelltest, pure helpers (no DOM, no network): labels of the telc Teile, the clock,
-   word counts, gap texts, answered items and the score per skill. */
+/* Modelltest, pure helpers (no DOM, no network): labels of the telc modules and Teile, the
+   clock, word counts, gap texts, answered items and the score per skill. */
 
 export const SKILLS = Object.freeze([
-  { id: 'lesen', title: 'Leseverstehen', max: 75 },
-  { id: 'sprachbausteine', title: 'Sprachbausteine', max: 30 },
-  { id: 'hoeren', title: 'Hörverstehen', max: 75 },
-  { id: 'schreiben', title: 'Schriftlicher Ausdruck', max: 45 },
+  { id: 'lesen', title: 'Leseverstehen', short: 'Lesen', max: 75, icon: 'story' },
+  { id: 'sprachbausteine', title: 'Sprachbausteine', short: 'Sprachbausteine', max: 30, icon: 'blocks' },
+  { id: 'hoeren', title: 'Hörverstehen', short: 'Hören', max: 75, icon: 'ear' },
+  { id: 'schreiben', title: 'Schriftlicher Ausdruck', short: 'Schreiben', max: 45, icon: 'pen' },
 ]);
 
+export const SECTION_POINTS = Object.freeze({
+  lesen_1: 25, lesen_2: 25, lesen_3: 25, sprachbausteine_1: 15, sprachbausteine_2: 15,
+  hoeren_1: 25, hoeren_2: 25, hoeren_3: 25, schreiben: 45,
+});
+
 export const SECTION_LABELS = Object.freeze({
-  lesen_1: { short: 'Lesen 1', skill: 'lesen', focus: 'Globalverstehen', task: '5 Texte · 10 Überschriften' },
-  lesen_2: { short: 'Lesen 2', skill: 'lesen', focus: 'Detailverstehen', task: '1 Artikel · 5 Fragen (a/b/c)' },
-  lesen_3: { short: 'Lesen 3', skill: 'lesen', focus: 'Selektives Verstehen', task: '10 Situationen · 12 Anzeigen' },
-  sprachbausteine_1: { short: 'Sprachbausteine 1', skill: 'sprachbausteine', focus: 'Grammatik', task: '10 Lücken (a/b/c)' },
-  sprachbausteine_2: { short: 'Sprachbausteine 2', skill: 'sprachbausteine', focus: 'Wortschatz', task: '10 Lücken · 15 Wörter' },
-  hoeren_1: { short: 'Hören 1', skill: 'hoeren', focus: 'Globalverstehen', task: '5 Nachrichten · richtig/falsch' },
-  hoeren_2: { short: 'Hören 2', skill: 'hoeren', focus: 'Detailverstehen', task: '1 Interview · 10 Aussagen' },
-  hoeren_3: { short: 'Hören 3', skill: 'hoeren', focus: 'Selektives Verstehen', task: '5 Ansagen · richtig/falsch' },
-  schreiben: { short: 'Schreiben', skill: 'schreiben', focus: 'Brief / E-Mail', task: 'Leitpunkte · 30 Minuten' },
+  lesen_1: { tab: 'Teil 1', short: 'Lesen 1', skill: 'lesen', focus: 'Globalverstehen', task: '5 Texte · 10 Überschriften' },
+  lesen_2: { tab: 'Teil 2', short: 'Lesen 2', skill: 'lesen', focus: 'Detailverstehen', task: '1 Artikel · 5 Fragen (a/b/c)' },
+  lesen_3: { tab: 'Teil 3', short: 'Lesen 3', skill: 'lesen', focus: 'Selektives Verstehen', task: '10 Situationen · 12 Anzeigen' },
+  sprachbausteine_1: { tab: 'Teil 1', short: 'Sprachbausteine 1', skill: 'sprachbausteine', focus: 'Grammatik', task: '10 Lücken (a/b/c)' },
+  sprachbausteine_2: { tab: 'Teil 2', short: 'Sprachbausteine 2', skill: 'sprachbausteine', focus: 'Wortschatz', task: '10 Lücken · 15 Wörter' },
+  hoeren_1: { tab: 'Teil 1', short: 'Hören 1', skill: 'hoeren', focus: 'Globalverstehen', task: '5 Nachrichten · richtig/falsch' },
+  hoeren_2: { tab: 'Teil 2', short: 'Hören 2', skill: 'hoeren', focus: 'Detailverstehen', task: '1 Interview · 10 Aussagen' },
+  hoeren_3: { tab: 'Teil 3', short: 'Hören 3', skill: 'hoeren', focus: 'Selektives Verstehen', task: '5 Ansagen · richtig/falsch' },
+  schreiben: { tab: 'Brief / E-Mail', short: 'Schreiben', skill: 'schreiben', focus: 'Brief / E-Mail', task: 'Leitpunkte · 30 Minuten' },
 });
 
 export const SECTION_ORDER = Object.freeze(Object.keys(SECTION_LABELS));
@@ -66,9 +71,13 @@ export function itemTotal(section) {
   return section.section === 'schreiben' ? 1 : section.item_count;
 }
 
-/* The time block a Teil belongs to in a full paper (null in practice). */
-export function blockOf(paper, sectionKey) {
-  return (paper?.blocks || []).find(block => block.sections.includes(sectionKey)) || null;
+/* A full paper has one clock for all modules: the minutes of every telc time block that
+   still has a Teil to hand in. */
+export function examMinutes(paper) {
+  const open = new Set((paper?.sections || []).filter(section => section.status !== 'scored').map(section => section.section));
+  return (paper?.blocks || [])
+    .filter(block => block.sections.some(key => open.has(key)))
+    .reduce((sum, block) => sum + block.minutes, 0);
 }
 
 export function deadlineFor(startedAtMs, minutes) {
@@ -95,6 +104,14 @@ export function scoresBySkill(paper) {
 export function formatPoints(value) {
   const rounded = Math.round((Number(value) || 0) * 10) / 10;
   return String(rounded).replace('.', ',');
+}
+
+/* The telc B1 bonus points a rated letter got (the server stores only awarded ones). */
+export function writingBonuses(report) {
+  return [
+    report?.bonus_variety && 'sprachliche Vielfalt',
+    report?.bonus_scope && 'inhaltlicher Umfang',
+  ].filter(Boolean);
 }
 
 export function percent(score, max) {

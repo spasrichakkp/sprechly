@@ -16,6 +16,9 @@ globalThis.document = sandbox.document;
 
 const { findChangedSentenceTokens, identifyVerbFrame } = await import('../frontend/js/whiteboard/sentence-analysis.js');
 const { buildLearnerCorrectionMarkup, locateFragment } = await import('../frontend/js/whiteboard/correction-markup.js');
+const { hasTafelCard, tafelSummary, tafelTip } = await import('../frontend/js/shared/tafel-corrections.js');
+const { currentSessionLabel, pastSessionLabel, tafelFixCount } = await import('../frontend/js/whiteboard/session-labels.js');
+const { liveTafel } = await import('../frontend/js/app/live-tafel.js');
 const { MiraWhiteboard } = await import('../frontend/js/whiteboard.js');
 
 test('correction comparison highlights the whole reordered phrase', () => {
@@ -213,4 +216,68 @@ test('older saved corrections without rule fields still render', () => {
   });
   assert.doesNotMatch(html, /lc-rule"|lc-structure/);
   assert.match(html, /1 Fehler · 1 Regel/);
+});
+
+test('a rewrite card shows the better version and marks no mistakes', () => {
+  const html = buildLearnerCorrectionMarkup({
+    kind: 'rewrite',
+    original: 'Ein Unterricht <b> vor visuell',
+    corrected: 'Mein Unterricht findet online statt.',
+    fixes: [],
+    tip: 'Muster: „… findet … statt“'
+  });
+
+  assert.match(html, /Besser gesagt/);
+  assert.match(html, /Du hast gesagt[\s\S]*Ein Unterricht &lt;b&gt; vor visuell[\s\S]*So sagt man es[\s\S]*findet online statt/);
+  assert.match(html, /💡 Tipp[\s\S]*findet … statt/);
+  assert.match(html, /wb-btn-delete/);
+  // No red pen, no mistake count and nothing to quiz.
+  assert.doesNotMatch(html, /lc-strike|lc-wrong|lc-notes|Fehler|wb-btn-practice/);
+  assert.doesNotMatch(buildLearnerCorrectionMarkup({ kind: 'rewrite', original: 'a', corrected: 'b' }), /Tipp/);
+});
+
+test('notices name mistakes and better versions separately', () => {
+  const fix = { id: 'f', fixes: [{ wrong: 'gehen', right: 'gehe' }] };
+  const better = { id: 'r', kind: 'rewrite', corrected: 'So geht es.', fixes: [] };
+
+  assert.equal(hasTafelCard(fix), true);
+  assert.equal(hasTafelCard(better), true);
+  assert.equal(hasTafelCard({ id: 'x', fixes: [] }), false);
+  assert.equal(tafelSummary([fix]), 'Ein Fehler');
+  assert.equal(tafelSummary([better]), 'Besser gesagt');
+  assert.equal(tafelSummary([better, better]), '2× besser gesagt');
+  assert.equal(tafelSummary([fix, better]), 'Ein Fehler · 1× besser gesagt');
+  assert.equal(tafelTip([fix], 'Satz'), 'Ein Fehler in diesem Satz · an der Tafel ansehen');
+  assert.equal(tafelTip([better], 'Satz'), 'Besser gesagt · an der Tafel ansehen');
+  assert.equal(tafelTip([], 'Beitrag'), 'Fehler in diesem Beitrag · an der Tafel ansehen');
+});
+
+test('the session picker does not call a better version a mistake', () => {
+  assert.equal(tafelFixCount({ fix_count: 0, rewrite_count: 3, correction_count: 3 }), '3× besser gesagt');
+  assert.equal(tafelFixCount({ fix_count: 2, rewrite_count: 1, correction_count: 2 }), '2 Fehler · 1× besser gesagt');
+  assert.equal(tafelFixCount({ fix_count: 1, rewrite_count: 0, correction_count: 1 }), '1 Fehler');
+  assert.equal(tafelFixCount(null), 'noch keine Fehler');
+  assert.match(currentSessionLabel('tafel-1791000000000-a', { rewrite_count: 1 }), /1× besser gesagt$/);
+  assert.match(pastSessionLabel({ id: 'tafel-1791000000000-a', correction_count: 1, rewrite_count: 1, item_count: 1, kinds: [] }), /1× besser gesagt$/);
+});
+
+test('a better version is drawn, marked under the sentence and announced like a correction', () => {
+  const drawn = [];
+  const toasts = [];
+  const marks = [];
+  const app = {
+    ...liveTafel,
+    tafelCorrections: new Map(),
+    whiteboard: { drawLearnerCorrection: correction => drawn.push(correction.id) },
+    isCurrentTafelVisible: () => true,
+    addTafelMark: (row, corrections) => marks.push(corrections[0].id),
+    showTafelToast: corrections => toasts.push(tafelSummary(corrections))
+  };
+
+  app.handleLearnerCorrection({ id: 'r1', kind: 'rewrite', corrected: 'So geht es.', fixes: [] }, { row: {} });
+  app.handleLearnerCorrection({ id: 'empty', fixes: [] }, { row: {} });
+
+  assert.deepEqual(drawn, ['r1']);
+  assert.deepEqual(marks, ['r1']);
+  assert.deepEqual(toasts, ['Besser gesagt']);
 });

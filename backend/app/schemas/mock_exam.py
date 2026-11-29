@@ -5,10 +5,11 @@ keys, explanations and Hören transcripts included. The browser only ever gets t
 public view built in ``services/mock_exam/views.py`` until a Teil is scored.
 """
 
+import re
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockExamMode, MockExamSectionStatus, MockExamStatus, MockSection
@@ -18,7 +19,7 @@ Letter = str  # validated against the Teil's answer letters in checks.py
 
 
 class Lesen1Text(BaseModel):
-    text: str = Field(min_length=1, max_length=1500)
+    text: str = Field(min_length=1, max_length=3500)
     answer: Letter = Field(max_length=1)
     explanation: str = Field(default="", max_length=600)
 
@@ -38,7 +39,7 @@ class ChoiceQuestion(BaseModel):
 
 class Lesen2Content(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    text: str = Field(min_length=1, max_length=6000)
+    text: str = Field(min_length=1, max_length=9000)
     questions: list[ChoiceQuestion] = Field(min_length=1, max_length=8)
 
 
@@ -50,7 +51,7 @@ class Lesen3Situation(BaseModel):
 
 class Lesen3Ad(BaseModel):
     title: str = Field(min_length=1, max_length=150)
-    text: str = Field(min_length=1, max_length=800)
+    text: str = Field(min_length=1, max_length=1500)
 
 
 class Lesen3Content(BaseModel):
@@ -77,7 +78,7 @@ class GapWord(BaseModel):
 
 class Sprachbausteine2Content(BaseModel):
     title: str = Field(default="", max_length=200)
-    text: str = Field(min_length=1, max_length=4000)  # gaps written as [31] … [40]
+    text: str = Field(min_length=1, max_length=5500)  # gaps written as [31] … [40]
     words: list[str] = Field(min_length=1, max_length=16)
     gaps: list[GapWord] = Field(min_length=1, max_length=12)
 
@@ -130,8 +131,32 @@ SECTION_CONTENT: dict[MockSection, type[BaseModel]] = {
 }
 
 
+_LETTER_LIST = re.compile(r"\s*[,;/]\s*|\s+(?:und|and|oder|or)\s+")
+_LETTER_LIST_FULL = re.compile(r"^\s*[a-orx](?:(?:\s*[,;/]\s*|\s+(?:und|and|oder|or)\s+)[a-orx])+\s*$", re.IGNORECASE)
+
+
 class SolverReply(BaseModel):
-    answers: dict[str, str]
+    """Per item every option a careful candidate could defend ([] = none fits)."""
+
+    answers: dict[str, list[str]]
+
+    @field_validator("answers", mode="before")
+    @classmethod
+    def _as_lists(cls, value: Any) -> Any:
+        """A plain answer ("d") is a one-option list, "d, j" two; "?" or "" (the older form) means none."""
+        if not isinstance(value, dict):
+            return value
+
+        def options(answer: Any) -> Any:
+            if answer is None:
+                return []
+            if isinstance(answer, str):
+                if answer.strip() in ("", "?"):
+                    return []
+                return _LETTER_LIST.split(answer.strip()) if _LETTER_LIST_FULL.match(answer) else [answer]
+            return answer
+
+        return {number: options(answer) for number, answer in value.items()}
 
 
 # --- Schreiben evaluation -------------------------------------------------------------
@@ -151,6 +176,11 @@ class WritingCorrection(BaseModel):
 class WritingEvaluationReply(BaseModel):
     criteria: list[WritingCriterionGrade] = Field(min_length=3, max_length=3)
     leitpunkte_covered: list[bool] = Field(max_length=6)
+    own_aspect: bool = False  # B2: a further aspect of the learner's choice, treated adequately
+    off_topic: bool = False  # the text has nothing or hardly anything to do with the task
+    # B1 bonus points (telc): above-average linguistic variety / scope of content.
+    bonus_variety: bool = False
+    bonus_scope: bool = False
     corrections: list[WritingCorrection] = Field(default_factory=list, max_length=10)
     summary: str = Field(default="", max_length=800)
     improved_version: str = Field(default="", max_length=4000)
@@ -162,6 +192,10 @@ class WritingReport(BaseModel):
     max_score: float = 45.0
     criteria: list[dict[str, Any]] = Field(default_factory=list)
     leitpunkte_covered: list[bool] = Field(default_factory=list)
+    own_aspect: bool = False  # B2 only; older reports have none of these four
+    off_topic: bool = False
+    bonus_variety: bool = False  # only awarded ones are True
+    bonus_scope: bool = False
     corrections: list[WritingCorrection] = Field(default_factory=list)
     summary: str = ""
     improved_version: str = ""
@@ -240,3 +274,5 @@ class MockPaperSummary(BaseModel):
     total_score: float | None
     max_score: float
     passed: bool | None
+    # Points of every answered Teil of a scored paper (an empty sheet is no practice).
+    section_scores: dict[MockSection, float] = Field(default_factory=dict)

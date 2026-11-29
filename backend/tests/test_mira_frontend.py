@@ -20,7 +20,7 @@ async def test_mira_frontend_static_serving(client):
     assert "avatar.js" not in res.text
     assert "talkinghead" not in res.text
     assert "transcript-modal" in res.text
-    assert "hint-ladder-box" in res.text
+    assert 'data-tab="lesson"' not in res.text
     assert "flashcard-stage" in res.text
     assert 'src="/js/app.js"' in res.text
 
@@ -81,22 +81,7 @@ async def test_mira_end_to_end_pedagogical_session(client):
     assert len(data["corrections"]) > 0
     assert any("akkusativ" in c["reason"].lower() or "accusative" in c["reason"].lower() for c in data["corrections"])
 
-    # 3. Complete Lesson 1 with 3-tier Hint Ladder
-    lesson_res = await ac.get("/api/mira/lesson")
-    assert lesson_res.status_code == 200
-    lesson = lesson_res.json()
-    assert len(lesson["exercises"]) == 3
-
-    # Submit correct answer to exercise 1
-    ex1 = lesson["exercises"][0]
-    sub_res = await ac.post("/api/mira/exercise", json={
-        "exercise_id": ex1["id"],
-        "student_answer": ex1["correct_answer"]
-    })
-    assert sub_res.status_code == 200
-    assert sub_res.json()["correct"] is True
-
-    # 4. Spaced repetition review (SM-2)
+    # 3. Spaced repetition review (SM-2)
     srs_res = await ac.get("/api/mira/srs/due")
     assert srs_res.status_code == 200
     cards = srs_res.json()["cards"]
@@ -110,7 +95,7 @@ async def test_mira_end_to_end_pedagogical_session(client):
     assert rev_res.json()["repetitions"] == 1
     assert rev_res.json()["interval"] == 1
 
-    # 5. Export verifies that mistakes and reviewed flashcards are persisted
+    # 4. Export verifies that mistakes and reviewed flashcards are persisted
     export_res = await ac.get("/api/mira/export")
     assert export_res.status_code == 200
     exp = export_res.json()

@@ -1,13 +1,21 @@
 """SuperMemo SM-2: the next review date of a card from the learner's rating (0–5)."""
 
 from datetime import date, timedelta
-
-from app.models.flashcard import Flashcard
+from typing import Protocol
 
 MIN_EASE_FACTOR = 1.3
 
 
-def sm2_update(card: Flashcard, quality: int) -> Flashcard:
+class Scheduled(Protocol):
+    """Anything reviewed on a schedule: a review card or a Bausteine brick."""
+
+    repetitions: int
+    interval: int
+    ease_factor: float
+    next_review: date
+
+
+def sm2_update[Item: Scheduled](card: Item, quality: int) -> Item:
     """Apply one review: below 3 restarts the card, 3–5 lengthens its interval."""
     if quality < 3:
         card.repetitions = 0

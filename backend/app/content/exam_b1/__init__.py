@@ -1,5 +1,11 @@
-"""B1 speaking-practice tasks (telc / Eurasia Institut B1 orientation): Teil 1–3."""
+"""B1 speaking-practice tasks (telc / Eurasia Institut B1 orientation): Teil 1–3.
 
+The Teil 2 topics with their text cards and the Teil 3 planning tasks live in their own
+modules (`teil2_themes`, `teil3_tasks`); each item has an `area` for the picker.
+"""
+
+from app.content.exam_b1.teil2_themes import TEIL2_TOPICS
+from app.content.exam_b1.teil3_tasks import TEIL3_TASKS
 from app.core.immutable import freeze
 
 # Curated official Telc / Eurasia Institute B1 tasks and topics
@@ -8,34 +14,34 @@ B1_EXAM_TOPICS = freeze({
         "title": "Teil 1: Kontaktaufnahme / Sich kennenlernen",
         "short_title": "Teil 1: Kontaktaufnahme",
         "subtitle": "Sich kennenlernen & Fragen stellen",
-        "duration_seconds": 120,
-        "format": "Prüfungspartner stellen sich vor und stellen gegenseitig vertiefende Fragen.",
+        "briefing": [
+            {"who": "beide", "text": "Mira begrüßt dich und fragt die Punkte vom Blatt, einen nach dem anderen."},
+            {"who": "du", "text": "Antworte in ganzen Sätzen und erzähl ein bisschen mehr."},
+            {"who": "du", "text": "Wenn Mira es sagt, fragst du sie zu den letzten Punkten."},
+        ],
+        "duration_seconds": 180,  # telc Deutsch B1: Teil 1 takes about three minutes
+        "format": (
+            "Ihr kennt euch noch nicht: Stellt euch gegenseitig Fragen zu den Punkten auf dem Blatt, "
+            "der Reihe nach, und erzählt auch von euch."
+        ),
+        # The telc task sheet, in its order (gurmeets.pdf: telc's points plus Hobby and Ausland).
+        # Mira asks them one at a time, starting with the name.
         "prompts": [
-            {
-                "label": "Name & Herkunft",
-                "detail": "Woher kommst du? Wie lange lebst du schon hier?",
-            },
-            {
-                "label": "Wohnort & Alltag",
-                "detail": "Wie wohnst du (WG, eigene Wohnung)? Wie gefällt dir die Stadt?",
-            },
-            {
-                "label": "Beruf & Ausbildung",
-                "detail": "Was ist dein Beruf? Was machst du beruflich in Deutschland?",
-            },
-            {
-                "label": "Sprachen & Deutschlernen",
-                "detail": "Welche Sprachen sprichst du? Warum lernst du Deutsch?",
-            },
-            {
-                "label": "Freizeit & Hobbys",
-                "detail": "Was machst du am Wochenende oder nach der Arbeit gerne?",
-            },
+            {"label": "Name & Alter", "detail": "Wie heißt du? Wie alt bist du?"},
+            {"label": "Herkunft", "detail": "Woher kommst du? Wie lange lebst du schon hier?"},
+            {"label": "Wohnen", "detail": "Wie wohnst du (Wohnung, Haus, Garten …)?"},
+            {"label": "Familie", "detail": "Erzähl von deiner Familie. Hast du Geschwister oder Kinder?"},
+            {"label": "Schule & Deutsch lernen", "detail": "Wo bist du zur Schule gegangen? Wo hast du Deutsch gelernt?"},
+            {"label": "Beruf", "detail": "Was machst du (Schule, Ausbildung, Beruf …)?"},
+            {"label": "Sprachen", "detail": "Welche Sprachen sprichst du? Wie lange schon? Warum?"},
+            {"label": "Hobbys & Freizeit", "detail": "Was machst du gern in deiner Freizeit?"},
+            {"label": "Ausland", "detail": "Warst du schon mal im Ausland? Wo?"},
         ],
         "redemittel_categories": [
             {
                 "category": "Herkunft & Ankunft",
                 "phrases": [
+                    "Ich heiße … und bin … Jahre alt.",
                     "Ich komme ursprünglich aus … und lebe seit einem Jahr in Berlin.",
                     "Ich bin nach Deutschland gekommen, um als Software-Entwickler zu arbeiten.",
                     "Mein Heimatland ist …, aber hier gefällt es mir sehr gut.",
@@ -45,6 +51,7 @@ B1_EXAM_TOPICS = freeze({
                 "category": "Wohnen & Alltag",
                 "phrases": [
                     "Ich wohne in einer ruhigen Wohnung in der Stadt.",
+                    "Ich bin verheiratet und habe zwei Kinder. / Ich habe einen Bruder und eine Schwester.",
                     "Die öffentlichen Verkehrsmittel sind hier sehr praktisch.",
                     "In meiner Freizeit koche ich gerne und erkunde die Umgebung.",
                 ],
@@ -61,9 +68,10 @@ B1_EXAM_TOPICS = freeze({
                 "category": "Rückfragen an die Partnerin",
                 "phrases": [
                     "Und wie ist das bei dir, Mira?",
-                    "Woher kommst du ursprünglich?",
-                    "Wie lange lebst du schon hier in Deutschland?",
+                    "Wie heißt du? Woher kommst du?",
+                    "Hast du Geschwister?",
                     "Was machst du beruflich?",
+                    "Warst du schon mal im Ausland?",
                 ],
             },
         ],
@@ -75,60 +83,18 @@ B1_EXAM_TOPICS = freeze({
         "select_label": "Prüfungsthema auswählen:",
         "point_label": "Diskussionspunkt",
         "point_icon": "💬",
-        "duration_seconds": 300,
-        "format": "Kandidat und Partnerin tauschen persönliche Erfahrungen aus, diskutieren Vor- und Nachteile und begründen ihre Meinung.",
-        "topics": [
-            {
-                "id": "wohnen_stadt_land",
-                "title": "Wohnen in der Großstadt oder auf dem Land?",
-                "subpoints": [
-                    "Persönliche Erfahrungen mit Stadt- oder Landleben schildern",
-                    "Situation in deinem Heimatland vergleichen",
-                    "Vor- und Nachteile (Miete, Verkehr, Ruhe, Kultur)",
-                    "Eigene Meinung begründen und die Partnerin nach ihrer Meinung fragen",
-                ],
-            },
-            {
-                "id": "verkehr_auto_bahn",
-                "title": "Öffentliche Verkehrsmittel vs. eigenes Auto",
-                "subpoints": [
-                    "Wie bist du täglich unterwegs (U-Bahn, Bus, Fahrrad, Auto)?",
-                    "Verkehrssituation im Heimatland im Vergleich zu Deutschland",
-                    "Vor- und Nachteile (Kosten, Umwelt, Pünktlichkeit, Flexibilität)",
-                    "Zukunft des Verkehrs & eigene Präferenz",
-                ],
-            },
-            {
-                "id": "online_shopping",
-                "title": "Einkaufen im Internet oder im Geschäft vor Ort?",
-                "subpoints": [
-                    "Was kaufst du am liebsten online und was im Laden?",
-                    "Erfahrungen mit Lieferzeiten, Qualität und Rücksendungen",
-                    "Vor- und Nachteile für Kunden und lokale Geschäfte",
-                    "Deine persönliche Empfehlung",
-                ],
-            },
-            {
-                "id": "medien_buecher_filme",
-                "title": "Bücher lesen oder Filme und Serien streamen?",
-                "subpoints": [
-                    "Welche Medien nutzt du in deiner Freizeit am liebsten?",
-                    "Unterschied zwischen Buch lesen und Verfilmung schauen",
-                    "Vorteile von Büchern für Sprache und Fantasie vs. Entspannung durch Filme",
-                    "Empfehlung eines guten Buches oder einer Serie",
-                ],
-            },
-            {
-                "id": "ernaehrung_fastfood",
-                "title": "Gesunde Ernährung vs. Fast Food im Alltag",
-                "subpoints": [
-                    "Kochst du selbst oder isst du oft unterwegs / in der Kantine?",
-                    "Bedeutung von traditionellem Essen in deiner Kultur",
-                    "Vor- und Nachteile von schnellem Essen bei wenig Zeit",
-                    "Tipps für gesunde Ernährung als Berufstätiger",
-                ],
-            },
+        # telc Deutsch B1: Teil 2 and Teil 3 take about six minutes each for both partners.
+        "briefing": [
+            {"who": "du", "text": "Erzähl in eigenen Worten, was die Person auf deiner Karte denkt."},
+            {"who": "mira", "text": "Mira fragt nach und stellt ihre Karte vor. Frag auch du nach."},
+            {"who": "beide", "text": "Erzählt eigene Erfahrungen, begründet eure Meinung und zieht ein Fazit."},
         ],
+        "duration_seconds": 360,
+        "format": (
+            "Jeder hat eine andere Karte: Eine Person sagt dort ihre Meinung zum Thema. Erzähl, was deine "
+            "Person meint, hör zu, was Miras Person meint, sprecht über eure Erfahrungen und begründet eure Meinung."
+        ),
+        "topics": TEIL2_TOPICS,
         "redemittel_categories": [
             {
                 "category": "Thema einleiten",
@@ -170,42 +136,16 @@ B1_EXAM_TOPICS = freeze({
         "short_title": "Teil 3: Gemeinsam planen",
         "subtitle": "Vorschläge aushandeln & einigen",
         "select_label": "Planungsaufgabe auswählen:",
+        "briefing": [
+            {"who": "mira", "text": "Mira nennt die Aufgabe und macht den ersten Vorschlag."},
+            {"who": "beide", "text": "Geht die Punkte durch: vorschlagen, abwägen, begründet widersprechen."},
+            {"who": "du", "text": "Bestätige am Ende den Plan: wann, wo, wer macht was?"},
+        ],
         "point_label": "Planungspunkt",
         "point_icon": "📋",
         "duration_seconds": 360,
         "format": "Prüfungspartner planen gemeinsam eine Aktivität, machen Vorschläge, reagieren auf Ideen und einigen sich auf einen Plan.",
-        "tasks": [
-            {
-                "id": "abschiedsfeier",
-                "title": "Abschiedsfeier für einen Kollegen organisieren",
-                "subpoints": [
-                    "Wann und wo soll die Feier stattfinden?",
-                    "Essen und Getränke: Wer bringt was mit?",
-                    "Geschenk für den Kollegen: Was schenken wir und wie viel darf es kosten?",
-                    "Wer kümmert sich um Einladungen und Musik?",
-                ],
-            },
-            {
-                "id": "ausflug_deutschkurs",
-                "title": "Einen Wochenendausflug für den Deutschkurs planen",
-                "subpoints": [
-                    "Wohin fahren wir (Museum, See, Park, andere Stadt)?",
-                    "Verkehrsmittel: Mit Bahn, Bus oder Fahrrädern?",
-                    "Aktivitäten und Programm vor Ort",
-                    "Verpflegung und Schlechtwetter-Alternative",
-                ],
-            },
-            {
-                "id": "geschenk_lehrerin",
-                "title": "Überraschungsgeschenk & Feier für die Lehrerin",
-                "subpoints": [
-                    "Was für ein Geschenk (Buch, Blumenstrauß, Fotobuch)?",
-                    "Geld einsammeln: Wie viel pro Person und wer sammelt es?",
-                    "Wann und wie überreichen wir die Überraschung?",
-                    "Wer schreibt die Grußkarte auf Deutsch?",
-                ],
-            },
-        ],
+        "tasks": TEIL3_TASKS,
         "redemittel_categories": [
             {
                 "category": "Vorschläge unterbreiten",

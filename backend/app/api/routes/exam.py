@@ -1,12 +1,16 @@
 """HTTP API of exam practice: topics, evaluation, learning targets, report history."""
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Path
 from fastapi.responses import Response
+from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentLearner, DbSession
 from app.core.errors import NotFoundError
 from app.models.mira import ExamLevel
 from app.repositories import exam_attempts as attempts_repo
+from app.schemas.common import ORAL_EXAM_ID_PATTERN
 from app.schemas.exam import (
     CoachedPracticeRequest,
     ExamAttemptSummary,
@@ -14,6 +18,12 @@ from app.schemas.exam import (
     ExamEvaluationResponse,
     ExamLearningTarget,
     MarkLearningTargetRequest,
+)
+from app.schemas.oral_exam import (
+    OralExamRecord,
+    OralExamUpsert,
+    OralResultRequest,
+    OralResultResponse,
 )
 from app.services.exam.evaluation import evaluate_round
 from app.services.exam.history import (
@@ -30,6 +40,13 @@ from app.services.exam.mastery import (
     reopen_target,
     require_target,
 )
+from app.services.exam.oral_exams import (
+    list_oral_exams,
+    require_free_id,
+    save_oral_result,
+    upsert_oral_exam,
+)
+from app.services.exam.oral_grading import rate_oral_exam
 from app.services.exam.topics import topics_json
 
 router = APIRouter(prefix="/api/mira/exam", tags=["mira-exam"])
@@ -44,6 +61,42 @@ async def get_exam_topics(db: DbSession, learner: CurrentLearner, level: ExamLev
     if level is None:
         level = await stored_exam_level(db, learner.id)
     return Response(content=topics_json(level), media_type="application/json")
+
+
+@router.post("/oral-result", response_model=OralResultResponse)
+async def oral_exam_result(req: OralResultRequest, db: DbSession, learner: CurrentLearner) -> OralResultResponse:
+    """Rate the full B2 oral exam simulation with telc's grid (without pronunciation)."""
+    user_id = learner.id
+    if req.exam_id:
+        await require_free_id(db, user_id, req.exam_id)
+    await db.commit()  # no open transaction during the model calls
+    result = await rate_oral_exam(learner, req)
+    if req.exam_id:
+        await save_oral_result(db, user_id, req.exam_id, result)
+    return result
+
+
+@router.get("/oral-exams", response_model=list[OralExamRecord])
+async def get_oral_exams(db: DbSession, learner: CurrentLearner) -> list[OralExamRecord]:
+    """The learner's full exam simulations, newest first."""
+    return await list_oral_exams(db, learner.id)
+
+
+@router.put("/oral-exams/{exam_id}", response_model=OralExamRecord)
+async def put_oral_exam(
+    exam_id: Annotated[str, Path(pattern=ORAL_EXAM_ID_PATTERN)],
+    data: OralExamUpsert,
+    db: DbSession,
+    learner: CurrentLearner,
+) -> OralExamRecord:
+    """Save a full exam's warm-up and times; stale revisions are ignored."""
+    user_id = learner.id  # a rollback below expires the learner object
+    try:
+        return await upsert_oral_exam(db, user_id, exam_id, data)
+    except IntegrityError:
+        # A concurrent first save created the row; apply this one as an update.
+        await db.rollback()
+        return await upsert_oral_exam(db, user_id, exam_id, data)
 
 
 @router.get("/learning-targets", response_model=list[ExamLearningTarget])

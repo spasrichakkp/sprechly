@@ -1,4 +1,5 @@
 from app.models.auth import AuthSession, Invite, InviteStatus, UserRole
+from app.models.bausteine import BrickProgress, BrickSpokenUse
 from app.models.chat_history import ChatHistory
 from app.models.competency import UserCompetency
 from app.models.conversation import Conversation
@@ -15,9 +16,9 @@ from app.models.mira import (
     MiraExamSessionMode,
     MiraExamSessionStatus,
     MiraLearningEvidenceKind,
-    MiraLessonRecord,
     MiraMistake,
     MiraMistakeEvidence,
+    MiraOralExam,
     MiraScenario,
     MiraTeacherConfig,
     MiraWhiteboardItem,
@@ -30,6 +31,7 @@ from app.models.mock_exam import (
     MockExamStatus,
     MockSection,
 )
+from app.models.practice import PracticeEvent, PracticeKind, PracticeOutcome
 from app.models.progress import Progress
 from app.models.reading import ReadingAttempt, ReadingExercise
 from app.models.resource_native_help import ResourceNativeHelp
@@ -44,6 +46,8 @@ __all__ = [
     "Invite",
     "InviteStatus",
     "UserRole",
+    "BrickProgress",
+    "BrickSpokenUse",
     "ChatHistory",
     "UserCompetency",
     "Conversation",
@@ -59,6 +63,9 @@ __all__ = [
     "ListeningExercise",
     "LLMUsage",
     "Memory",
+    "PracticeEvent",
+    "PracticeKind",
+    "PracticeOutcome",
     "Progress",
     "ReadingAttempt",
     "ReadingExercise",
@@ -70,13 +77,13 @@ __all__ = [
     "UserLanguage",
     "MiraTeacherConfig",
     "MiraMistake",
-    "MiraLessonRecord",
     "MiraScenario",
     "MiraWhiteboardItem",
     "MiraExamAttempt",
     "MiraExamSession",
     "MiraExamSessionMode",
     "MiraExamSessionStatus",
+    "MiraOralExam",
     "MiraMistakeEvidence",
     "MiraLearningEvidenceKind",
     "MockExamMode",

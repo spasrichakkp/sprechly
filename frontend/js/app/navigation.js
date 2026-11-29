@@ -35,10 +35,19 @@ export const navigation = {
       this.exam.stopExam();
     }
 
-    if (tabName === 'srs') {
+    if (tabName === 'today') {
+      void this.loadToday();
+    } else if (tabName === 'conversation') {
+      // The history was filled while this tab was hidden, where it cannot scroll.
+      this.scrollToBottom();
+    } else if (tabName === 'settings') {
+      void this.live?.refreshMicrophones();
+    } else if (tabName === 'srs') {
       this.loadSRSData();
     } else if (tabName === 'mock-exam') {
       void this.mockExam?.open();
+    } else if (tabName === 'bausteine') {
+      void this.bausteine?.open();
     } else if (tabName === 'whiteboard' && this.whiteboard) {
       const defaultPane = document.getElementById('pane-whiteboard');
       const wbContainer = document.getElementById('whiteboard-canvas-container');
@@ -127,6 +136,7 @@ export const navigation = {
     });
     document.documentElement.dataset.examLevel = level;
     this.renderLearnerLevel();
+    this.renderTalkHelp();
   },
 
   renderLearnerLevel() {
@@ -138,7 +148,7 @@ export const navigation = {
   },
 
   /* Switch the whole app between B1 and B2 training. Nothing else to choose: the exam
-     module, Einfach Reden (Mira's level and the exam scenarios) and the lesson follow. */
+     module and Einfach Reden (Mira's level and the exam scenarios) follow. */
   async setExamLevel(level) {
     const next = level === 'B2' ? 'B2' : 'B1';
     if (next === this.examLevel || this.examLevelSwitching) return;
@@ -161,8 +171,8 @@ export const navigation = {
       await Promise.allSettled([
         this.exam?.setLevel(next),
         this.mockExam?.setLevel(next),
+        this.bausteine?.setLevel(next),
         this.loadActiveScenario(),
-        this.loadLesson(),
       ]);
       this.showLevelToast(next);
     } catch (err) {
@@ -184,8 +194,8 @@ export const navigation = {
       document.body.appendChild(toast);
     }
     toast.textContent = level === 'B2'
-      ? 'B2-Training aktiv: Prüfungstraining, Modelltest, Einfach Reden und Lektion sind jetzt auf B2.'
-      : 'B1-Training aktiv: Prüfungstraining, Modelltest, Einfach Reden und Lektion sind jetzt auf B1.';
+      ? 'B2-Training aktiv: Mündliche und Schriftliche Prüfung und Einfach Reden sind jetzt auf B2.'
+      : 'B1-Training aktiv: Mündliche und Schriftliche Prüfung und Einfach Reden sind jetzt auf B1.';
     toast.hidden = false;
     clearTimeout(this.levelToastTimer);
     this.levelToastTimer = setTimeout(() => { toast.hidden = true; }, 4000);

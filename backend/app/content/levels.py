@@ -64,6 +64,19 @@ RUBRIC_DESCRIPTORS = freeze({
 })
 
 
+# Evaluation, B2 in the standard telc oral format ("telc allgemein"): replaces the "task" text above
+# for those topics. Each Teil is worth a third of the oral exam; at least 60 % are needed.
+TELC_B2_TASK_DESCRIPTOR = (
+    "Standard telc B2 oral format. Teil 1: a coherent talk of about 1.5-2 minutes on a concrete experience "
+    "(what happened, why it mattered, an evaluation), natural answers to the partner's follow-up questions and, "
+    "after the roles reverse, 1-2 relevant follow-up questions of their own. Teil 2: sums up the core issue of the "
+    "stimulus text, takes a clear position with arguments and examples, reacts directly to the partner's points "
+    "(agrees with limits, politely disagrees, asks counter-questions) and reaches a nuanced conclusion. Teil 3: "
+    "negotiates the points of the planning task with suggestions, alternatives and compromises, takes turns and "
+    "agrees who does what. Do not score pronunciation or intonation: it cannot be judged from a transcript."
+)
+
+
 # Evaluation: the grammar, vocabulary and discourse skills the level expects. The
 # evaluator reports for each one whether the learner used it correctly, used it with
 # errors or did not show it, quoting the learner's own words (see LevelSkillCheck).

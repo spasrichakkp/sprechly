@@ -1,6 +1,7 @@
 """Practice rounds of exam training (``mira_exam_sessions``)."""
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,3 +43,14 @@ async def highest_round_number(db: AsyncSession, user_id: int) -> int:
         select(func.max(MiraExamSession.round_number)).where(MiraExamSession.user_id == user_id)
     )
     return int(highest or 0)
+
+
+async def rounds_since(db: AsyncSession, user_id: int, since: datetime) -> Sequence[MiraExamSession]:
+    """Practice rounds started or changed since a moment (their turns carry their own times)."""
+    rows = await db.scalars(
+        select(MiraExamSession).where(
+            MiraExamSession.user_id == user_id,
+            (MiraExamSession.started_at >= since) | (MiraExamSession.updated_at >= since),
+        )
+    )
+    return rows.all()

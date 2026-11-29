@@ -32,6 +32,7 @@ _APP_HEADERS = {"HTTP-Referer": "http://localhost:8000", "X-Title": "Sprechly (M
 _FENCE = re.compile(r"^```[a-zA-Z]*\s*\n?|\n?```\s*$")
 MAX_MODELS = 3  # OpenRouter refuses a longer "models" list
 AUTO_ROUTER = "openrouter/auto"
+FREE_ROUTER = "openrouter/free"  # OpenRouter picks a random free model for each request
 
 
 class ProviderReplyError(ValueError):
@@ -40,6 +41,10 @@ class ProviderReplyError(ValueError):
 
 def _names(value: str) -> list[str]:
     return [name.strip() for name in value.split(",") if name.strip()]
+
+
+def is_free(model: str) -> bool:
+    return model == FREE_ROUTER or model.endswith(":free")
 
 
 def model_chain(model: str = "") -> list[str]:
@@ -53,7 +58,7 @@ def model_chain(model: str = "") -> list[str]:
 def reasoning_chain(model: str = "") -> str:
     """The chain for a request that must allow reasoning: its paid models only (the chosen one
     and the fallback). A free model asked to reason thinks until max_tokens and says nothing."""
-    paid = [name for name in model_chain(model) if not name.endswith(":free")]
+    paid = [name for name in model_chain(model) if not is_free(name)]
     return ",".join(paid) or model
 
 
@@ -143,7 +148,8 @@ async def complete_json(
         raise ProviderReplyError(str(error.get("message") or "reply without choices")[:200])
     used = str(data.get("model") or "")
     chain = model_chain(model)
-    if not any(used == name or used.startswith(f"{name}-") for name in chain[:-1]):
+    from_free_router = FREE_ROUTER in chain[:-1] and used.endswith(":free")
+    if not from_free_router and not any(used == name or used.startswith(f"{name}-") for name in chain[:-1]):
         # The fallback answered (a paid model when the chain starts with free ones): worth seeing.
         logger.info(json.dumps({"event": "openrouter_fallback_model", "chain": chain, "used": used}))
     content = data["choices"][0]["message"].get("content")

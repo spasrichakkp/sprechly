@@ -105,7 +105,7 @@ async def test_tafel_check_uses_its_own_model_without_hidden_reasoning(monkeypat
     class FakeResponse:
         def raise_for_status(self): ...
         def json(self):
-            return {"choices": [{"message": {"content": '{"has_errors": false, "corrected": "", "fixes": []}'}}]}
+            return {"choices": [{"message": {"content": '{"verdict": "ok"}'}}]}
 
     class FakeClient:
         def __init__(self, *args, **kwargs): ...

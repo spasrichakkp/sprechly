@@ -3,16 +3,17 @@ import assert from 'node:assert/strict';
 import { MiraSatzmaschine } from '../frontend/js/satzmaschine.js';
 import {
   adjacentToken, appendSentences, applyReading, buildReading, conceptCounts, describeSelection, MAX_SELECTION,
-  phraseText, progressOf, rangeIds, STRIDE, tekamoloSlots,
+  newWordCount, phraseText, progressOf, rangeIds, STRIDE, tekamoloSlots,
 } from '../frontend/js/satzmaschine/model.js';
 import { CACHED_BATCH, FRESH_BATCH } from '../frontend/js/satzmaschine/loader.js';
+import { AUTO_ANALYSE_WORDS } from '../frontend/js/satzmaschine/input-view.js';
 import { SAMPLE_PARAGRAPHS } from '../frontend/js/satzmaschine/samples.js';
 
 // A root without a page: views that need the DOM do nothing, state logic still runs.
 const fakeRoot = () => ({ querySelector: () => null, querySelectorAll: () => [], ownerDocument: {}, contains: () => false });
 
-function reader(fetchImpl, win = {}) {
-  return new MiraSatzmaschine(fakeRoot(), { fetchImpl, win: { setTimeout, clearTimeout, ...win } });
+function reader(fetchImpl, win = {}, options = {}) {
+  return new MiraSatzmaschine(fakeRoot(), { fetchImpl, win: { setTimeout, clearTimeout, ...win }, ...options });
 }
 
 const umzug = () => structuredClone(SAMPLE_PARAGRAPHS[0].analysis);
@@ -232,14 +233,15 @@ test('pinning keeps one contiguous range; Shift extends, a second click on the s
   assert.ok(shown.at(-1).startsWith('Am Wochenende'));
 });
 
-function loaderView(replies) {
+// autoAnalyseWords 0: every text counts as long, so new sentences load only on screen.
+function loaderView(replies, { autoAnalyseWords = 0 } = {}) {
   const requests = [];
   const view = reader(async (url, options) => {
     requests.push([url, JSON.parse(options.body)]);
     const reply = replies.shift();
     if (reply instanceof Error) throw reply;
     return { ok: true, json: async () => reply };
-  });
+  }, {}, { autoAnalyseWords });
   view.showView = () => {};
   view.renderEmptyInspector = () => {};
   return { view, requests };
@@ -399,4 +401,59 @@ test('the KI-Tutor sends the sentence and the marked words and escapes the answe
   offline.activeSentenceId = 's2';
   await offline.askTutor();
   assert.match(box.innerHTML, /role="alert">Schlüssel fehlt</);
+});
+
+test('a text with up to 2,000 new words is analysed completely without scrolling', async () => {
+  const prepared = { text: '', words: 9, sentences: [
+    { id: 's1', paragraph: 1, text: 'Es regnet.', cached: false, error: null },
+    { id: 's2', paragraph: 1, text: 'Es regnet sehr.', cached: false, error: null },
+    { id: 's3', paragraph: 2, text: 'Es regnet heute.', cached: false, error: null },
+  ] };
+  const { view, requests } = loaderView([prepared, { sentences: ['Es regnet.', 'Es regnet sehr.', 'Es regnet heute.'].map(ready), key_missing: false }], { autoAnalyseWords: AUTO_ANALYSE_WORDS });
+  await view.analyzeText('Es regnet. Es regnet sehr.\n\nEs regnet heute.');
+  await settle();
+  assert.equal(view.loadAll, true);
+  assert.equal(requests.length, 2, 'prepare + one analyse request, nothing seen on screen');
+  assert.deepEqual(requests[1][1].sentences, ['Es regnet.', 'Es regnet sehr.', 'Es regnet heute.']);
+  assert.deepEqual(progressOf(view.reading), { ready: 3, error: 0, pending: 0, total: 3 });
+});
+
+test('only new words count towards the 2,000: cached and repeated sentences are free', () => {
+  const words = Array.from({ length: 10 }, (_, index) => `Wort${index}`).join(' ');
+  const sentences = [
+    { id: 's1', paragraph: 1, text: `${words}.`, cached: false },
+    { id: 's2', paragraph: 1, text: `${words}.`, cached: false },
+    { id: 's3', paragraph: 1, text: 'Es regnet heute.', cached: true },
+    { id: 's4', paragraph: 1, text: 'Ich gehe nach Hause.', cached: false },
+  ];
+  assert.equal(newWordCount(buildReading({ sentences })), 14);
+  const long = Array.from({ length: 201 }, (_, index) => ({ id: `s${index + 1}`, paragraph: 1, text: `${words} ${index}.`, cached: false }));
+  const view = reader(() => new Promise(() => {})); // requests never answer here
+  view.reading = buildReading({ sentences: long });
+  view.startLoading();
+  assert.equal(view.loadAll, false, '2,211 new words: only what is read gets analysed');
+  view.reading = buildReading({ sentences: long.slice(0, 180) });
+  view.startLoading();
+  assert.equal(view.loadAll, true, '1,980 new words: the whole text');
+});
+
+test('failed sentences can be sent again; too long ones stay failed', async () => {
+  const prepared = { text: '', words: 5, sentences: [
+    { id: 's1', paragraph: 1, text: 'Es regnet.', cached: false, error: null },
+    { id: 's2', paragraph: 1, text: 'Es regnet sehr.', cached: false, error: null },
+    { id: 's3', paragraph: 1, text: `${'x'.repeat(1001)}.`, cached: false, error: 'Dieser Satz ist zu lang.' },
+  ] };
+  const { view, requests } = loaderView([
+    prepared,
+    { sentences: [ready('Es regnet.'), { text: 'Es regnet sehr.', error: 'Modell antwortet nicht.', chunks: [] }], key_missing: false },
+    { sentences: [ready('Es regnet sehr.')], key_missing: false },
+  ], { autoAnalyseWords: AUTO_ANALYSE_WORDS });
+  await view.analyzeText('Es regnet. Es regnet sehr.');
+  await settle();
+  assert.deepEqual(view.failedSentences().map(sentence => sentence.id), ['s2']);
+  view.retryFailed();
+  await settle();
+  assert.deepEqual(requests[2][1].sentences, ['Es regnet sehr.']);
+  assert.deepEqual(view.reading.sentences.map(sentence => sentence.status), ['ready', 'ready', 'error']);
+  assert.deepEqual(view.failedSentences(), []);
 });

@@ -7,10 +7,9 @@ import pytest
 
 import httpx
 
-from app.schemas.tafel import MAX_FIXES
-from app.schemas.tafel import LiveCorrection
+from app.schemas.tafel import MAX_FIXES, CorrectionKind, LiveCorrection
 from app.services.tafel.analysis import analyze_learner_turn, should_check_learner_turn
-from app.services.live.pipecat.corrections import LearnerCorrectionRelay
+from app.services.live.pipecat.corrections import LearnerCorrectionRelay, last_reply
 
 
 class _FakeResponse:
@@ -70,7 +69,7 @@ def openrouter_key():
 @pytest.mark.asyncio
 async def test_learner_sentence_mistakes_are_returned_as_quoted_fixes(monkeypatch, openrouter_key):
     client, calls = _fake_client([{
-        "has_errors": True,
+        "verdict": "correct",
         "corrected": "Ich gehe früh am Morgen ins Café.",
         "fixes": [
             {"wrong": "gehen", "right": "gehe", "category": "verb_form",
@@ -87,6 +86,7 @@ async def test_learner_sentence_mistakes_are_returned_as_quoted_fixes(monkeypatc
     result = await analyze_learner_turn("Ich gehen fruh am Morgen ins Cafe", LEARNER_KEY)
 
     assert isinstance(result, LiveCorrection)
+    assert result.kind is CorrectionKind.FIX
     assert result.original == "Ich gehen fruh am Morgen ins Cafe"
     assert [(f.wrong, f.right) for f in result.fixes] == [("gehen", "gehe"), ("fruh", "früh")]
     assert calls[0]["temperature"] == 0.1
@@ -95,7 +95,7 @@ async def test_learner_sentence_mistakes_are_returned_as_quoted_fixes(monkeypatc
 
 @pytest.mark.asyncio
 async def test_correct_sentence_and_malformed_output_produce_no_tafel_card(monkeypatch, openrouter_key):
-    client, calls = _fake_client(["not json", {"has_errors": False, "corrected": "", "fixes": []}])
+    client, calls = _fake_client(["not json", {"verdict": "ok"}])
     monkeypatch.setattr(httpx, "AsyncClient", client)
 
     assert await analyze_learner_turn("Am Morgen gehe ich früh ins Café.", LEARNER_KEY) is None
@@ -126,7 +126,7 @@ async def test_relay_sends_and_persists_correction_but_stays_silent_in_exams(mon
         fixes=[{"wrong": "gehen", "right": "gehe", "category": "verb_form", "explanation": "ich gehe"}],
     )
 
-    async def fake_analyze(text, api_key=None):
+    async def fake_analyze(text, api_key=None, **options):
         return correction
 
     monkeypatch.setattr("app.services.live.pipecat.corrections.analyze_learner_turn", fake_analyze)
@@ -167,21 +167,159 @@ async def test_each_fix_carries_its_grammar_rule_and_extra_fixes_are_truncated(
         "rule": "Nach weil steht das konjugierte Verb am Ende.",
         "example": "Ich bleibe zu Hause, weil ich lernen muss.",
     }
+    # Long enough that eight local mistakes still leave it the learner's own sentence.
+    said = (
+        "Ich habe nicht Zeit, weil ich muss arbeiten morgen, und danach möchte ich mit meiner "
+        "Familie essen gehen, weil meine Mutter Geburtstag hat und wir wollen zusammen in einem "
+        "kleinen Restaurant feiern, das ich sehr mag."
+    )
     client, _ = _fake_client([{
-        "has_errors": True,
-        "corrected": "Ich habe keine Zeit, weil ich morgen arbeiten muss.",
-        "sentence_structure": "Ein weil-Satz ist ein Nebensatz.",
+        "verdict": "correct",
+        "corrected": said.replace("muss arbeiten morgen", "morgen arbeiten muss"),
         "fixes": [fix] * 10,
     }])
     monkeypatch.setattr(httpx, "AsyncClient", client)
 
-    result = await analyze_learner_turn("Ich habe nicht Zeit, weil ich muss arbeiten morgen", LEARNER_KEY)
+    result = await analyze_learner_turn(said, LEARNER_KEY)
 
-    assert result is not None
+    assert result is not None and result.kind is CorrectionKind.FIX
     assert len(result.fixes) == MAX_FIXES
     assert result.fixes[0].rule_name == "Nebensatz: Verb am Ende"
     assert result.fixes[0].example.startswith("Ich bleibe")
-    assert result.sentence_structure == "Ein weil-Satz ist ein Nebensatz."
+
+
+def _fix(wrong: str, right: str, category: str = "verb_form") -> dict:
+    return {"wrong": wrong, "right": right, "category": category, "explanation": "So ist es richtig."}
+
+
+async def _analysed(monkeypatch, said: str, reply: dict, **options) -> LiveCorrection | None:
+    client, _ = _fake_client([reply])
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+    return await analyze_learner_turn(said, LEARNER_KEY, **options)
+
+
+@pytest.mark.asyncio
+async def test_a_jumbled_sentence_gets_a_better_version_instead_of_a_mistake_list(monkeypatch):
+    result = await _analysed(monkeypatch, "Wochenende Training ich abbrechen und weil voll immer so", {
+        "verdict": "Better",
+        "better": "Am Wochenende muss ich mein Training oft abbrechen, weil es zu voll ist.",
+        "tip": "Muster: „Ich muss …, weil …“ " + "x" * 300,
+        # A mistake list sent along is ignored, even a broken one.
+        "fixes": [{"wrong": "voll"}],
+    })
+
+    assert result is not None and result.kind is CorrectionKind.REWRITE
+    assert result.fixes == []
+    assert result.corrected.startswith("Am Wochenende muss ich")
+    assert result.tip.startswith("Muster:") and len(result.tip) == 200
+
+
+@pytest.mark.parametrize(("said", "corrected", "fixes"), [
+    pytest.param(  # the model itself calls the sentence badly built
+        "Ich denke dass gut das ist für uns alle", "Ich denke, dass das für uns alle gut ist.",
+        [_fix("gut das ist", "das gut ist", "clause_structure")], id="clause-structure"),
+    pytest.param(  # four mistakes in nine words
+        "Institut halten Goldstandard deutsche Kenntnisse und ist gut bekannt",
+        "Das Institut hält den Goldstandard für Deutschkenntnisse und ist gut bekannt.",
+        [_fix("Institut", "Das Institut"), _fix("halten", "hält"), _fix("Goldstandard", "den Goldstandard"),
+         _fix("deutsche Kenntnisse", "Deutschkenntnisse")], id="dense"),
+    pytest.param(  # most of it had to be replaced
+        "Seit den ganzen letzten drei Tagen", "Ich habe seit drei Tagen nicht gearbeitet.",
+        [_fix("Seit den ganzen letzten drei Tagen", "Ich habe seit drei Tagen nicht gearbeitet")], id="replaced"),
+])
+@pytest.mark.asyncio
+async def test_marking_stops_when_the_sentence_is_no_longer_the_learners(monkeypatch, said, corrected, fixes):
+    result = await _analysed(monkeypatch, said, {"verdict": "correct", "corrected": corrected, "fixes": fixes})
+
+    assert result is not None and result.kind is CorrectionKind.REWRITE
+    assert result.corrected == corrected  # no separate better version was sent
+    assert result.fixes == []
+
+
+@pytest.mark.asyncio
+async def test_stutters_and_the_transcribers_spelling_are_not_mistakes(monkeypatch):
+    stutter = {"verdict": "correct", "corrected": "Ich würde gern mehr üben.",
+               "fixes": [_fix("Ich ich", "Ich", "other"), _fix("uben", "üben", "spelling")]}
+    said = "Ich ich würde gern mehr uben"
+    assert await _analysed(monkeypatch, said, stutter, spoken=True) is None
+
+    typed = await _analysed(monkeypatch, said, stutter)  # typed: the spelling is the learner's
+    assert typed is not None and [fix.wrong for fix in typed.fixes] == ["uben"]
+
+    only_stutter = {"verdict": "better", "better": "Ich würde gern mehr üben."}
+    assert await _analysed(monkeypatch, "Ich ich würde gern mehr üben", only_stutter) is None
+    assert await _analysed(monkeypatch, said, {"verdict": "better", "better": ""}) is None
+
+
+@pytest.mark.asyncio
+async def test_the_check_knows_the_level_the_question_and_whether_it_was_spoken(monkeypatch):
+    client, calls = _fake_client([{"verdict": "ok"}, {"verdict": "ok"}])
+    monkeypatch.setattr(httpx, "AsyncClient", client)
+
+    await analyze_learner_turn(
+        "Seit drei Tagen schon", LEARNER_KEY, level="B2", spoken=True,
+        said_before="Wie lange\nbist du krank?",
+    )
+    await analyze_learner_turn("Seit drei Tagen schon", LEARNER_KEY)
+
+    spoken_system, spoken_user = (message["content"] for message in calls[0]["messages"])
+    assert "telc German B2 exam" in spoken_system and "speech recognition" in spoken_system
+    assert "Wie lange bist du krank?" in spoken_user
+    typed_system, typed_user = (message["content"] for message in calls[1]["messages"])
+    assert "telc German B1 exam" in typed_system and "typed by the learner" in typed_system
+    assert typed_user == "Learner turn (data): Seit drei Tagen schon"
+
+
+@pytest.mark.asyncio
+async def test_the_live_check_passes_on_the_level_and_what_mira_said(monkeypatch):
+    seen = {}
+
+    async def fake_analyze(text, api_key=None, **options):
+        seen.update(options)
+        return None
+
+    monkeypatch.setattr("app.services.live.pipecat.corrections.analyze_learner_turn", fake_analyze)
+
+    class Context:
+        def get_messages(self):
+            return [
+                {"role": "system", "content": "Du bist Mira."},
+                {"role": "assistant", "content": "Wie lange bist du krank?"},
+                {"role": "user", "content": "Seit drei Tagen schon"},
+            ]
+
+    async def send(event):
+        raise AssertionError("nothing to show")
+
+    relay = LearnerCorrectionRelay(session_id="s5", send_event=send, level="B2")
+    relay.check("Seit drei Tagen schon", 1, said_before=last_reply(Context()))
+    for _ in range(3):
+        await asyncio.sleep(0)
+
+    assert seen == {"level": "B2", "spoken": True, "said_before": "Wie lange bist du krank?"}
+    assert last_reply(None) == ""
+
+
+@pytest.mark.asyncio
+async def test_a_better_version_is_kept_on_the_tafel_but_not_drilled(db_session):
+    from sqlalchemy import select
+
+    from app.models.flashcard import Flashcard
+    from app.models.mira import MiraMistake, MiraWhiteboardItem
+    from app.repositories.learners import get_or_create_learner
+    from app.services.tafel.notebook import TAFEL_CARD_SOURCE, save_learner_correction
+
+    user = await get_or_create_learner(db_session)
+    await save_learner_correction(
+        db_session, user_id=user.id, scenario_id="s",
+        correction={"id": "learner-correction-s11-1", "kind": "rewrite", "original": "Ein Unterricht vor visuell",
+                    "corrected": "Mein Unterricht findet online statt.", "fixes": [], "tip": ""},
+    )
+
+    card = await db_session.get(MiraWhiteboardItem, "learner-correction-s11-1")
+    assert json.loads(card.data_json)["kind"] == "rewrite"
+    assert (await db_session.scalars(select(MiraMistake))).all() == []
+    assert (await db_session.scalars(select(Flashcard).where(Flashcard.source == TAFEL_CARD_SOURCE))).all() == []
 
 
 def _correction_payload(**overrides) -> dict:
@@ -317,7 +455,7 @@ async def test_correction_is_saved_after_the_call_has_ended(monkeypatch):
     )
     analysis_may_finish = asyncio.Event()
 
-    async def slow_analyze(text, api_key=None):
+    async def slow_analyze(text, api_key=None, **options):
         await analysis_may_finish.wait()
         return correction
 

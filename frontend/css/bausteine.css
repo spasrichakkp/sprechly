@@ -1,0 +1,82 @@
+/* The Bausteine tab's layout. Colours, type, spacing and radii are the design system's tokens
+   (bausteine-tokens.css); the components themselves are styled by vendor/bausteine.css. */
+
+#pane-bausteine { background: var(--plate); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 22px; }
+.bst { display: flex; width: 100%; max-width: 1040px; margin: 0 auto; flex-direction: column; align-items: stretch; gap: var(--space-4); }
+.bst h2, .bst h3, .bst p { margin: 0; }
+
+.bst-display { font-family: var(--font-display); font-size: 56px; line-height: 56px; font-weight: 800; letter-spacing: -0.02em; }
+.bst-title { font-family: var(--font-display); font-size: 24px; line-height: 30px; font-weight: 700; }
+.bst-head { display: flex; flex-direction: column; gap: var(--space-2); }
+.bst-muted { color: var(--ink-muted); }
+.bst-task { font-weight: 700; }
+.bst-gloss { color: var(--ink-muted); font-size: 14px; line-height: 20px; font-style: italic; }
+.bst-sentence { font-size: 17px; line-height: 24px; font-weight: 700; }
+.bst-error { color: var(--verb-ink); font-weight: 700; }
+.bst-feedback { padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-field); background: var(--plate-raised); font-weight: 700; }
+
+.bst-sets, .bst-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.bst-sets .bs-btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--plate-raised); }
+.bst .bs-btn:disabled { cursor: default; opacity: 0.55; }
+.bst-count { padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-round); color: var(--ink-muted); font-size: 13px; line-height: 24px; }
+
+.bst-legend { padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--plate-raised); }
+.bst-legend summary { cursor: pointer; font-family: var(--font-display); font-weight: 700; }
+.bst-legend summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.bst-legend > p { margin: var(--space-3) 0; }
+.bst-couplings { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--space-4) var(--space-6); }
+.bst-fills { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--space-3) var(--space-6); margin: var(--space-6) 0 var(--space-2); padding: 0; list-style: none; }
+.bst-fills li { display: flex; align-items: center; gap: var(--space-4); padding-left: var(--brick-coupling-depth); }
+.bst-fills .bs-brick { flex: none; }
+
+/* A round: one slot per brick, filling in. */
+.bst-slots { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-field); background: var(--plate-field); list-style: none; }
+.bst-slots li { display: flex; padding: 0 0 var(--space-1) var(--brick-coupling-depth); border-bottom: 3px solid transparent; }
+.bst-slots li.is-current { border-bottom-color: var(--ink); }
+.bst-slots .bst-empty, .bst-goal .bst-empty { display: inline-flex; min-width: 48px; min-height: 32px; align-items: center; justify-content: center; margin-bottom: 4px; padding: 0 var(--space-3); border: 1.5px dashed var(--line-strong); border-radius: var(--radius-brick); color: var(--ink-muted); font-size: 14px; }
+
+.bst-exercise { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--plate-raised); box-shadow: var(--shadow-card); }
+/* Bricks carry their tab outside their box; keep it inside the card. */
+.bst > .bs-brick, .bst > .bs-row, .bst-exercise > .bs-brick, .bst-exercise > .bs-row { margin-left: var(--brick-coupling-depth); }
+.bst-exercise > .bs-plate { align-self: stretch; }
+.bst-options { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-6); min-height: 54px; padding-left: var(--brick-coupling-depth); }
+.bst-options .bs-btn { height: auto; min-height: 40px; padding-block: var(--space-2); text-align: left; }
+.bst-options .bs-btn[data-verdict] { opacity: 1; }
+.bst-options .bs-btn[data-verdict="fits"] { border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--depth); }
+.bst-options .bs-btn[data-verdict="misfit"] { border-style: dashed; text-decoration: line-through; }
+.bst-answer { display: flex; width: 100%; flex-wrap: wrap; gap: var(--space-2); }
+/* Two classes: the app styles every input with higher weight than one. */
+.bst .bst-input { box-sizing: border-box; height: 40px; flex: 1 1 240px; padding: 0 var(--space-3); border: 1.5px solid var(--line-strong); border-radius: var(--radius-field); background: var(--plate); color: var(--ink); font-family: var(--font-body); font-size: 17px; font-weight: 700; }
+.bst .bst-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* The baseplate exercise. */
+.bst-selected { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-brick); }
+.bst-misplaced { outline: 2px dashed var(--verb-ink); outline-offset: 4px; border-radius: var(--radius-brick); }
+.bst-place { height: auto; min-height: 28px; margin-top: auto; padding: 2px var(--space-2); font-size: 13px; }
+.bst-exercise .bs-field:has(.bst-place:not(:disabled)) { cursor: pointer; }
+
+/* A card and its sentences. */
+.bst > .bs-card { width: 100%; }
+.bst .bs-card-top { flex-wrap: wrap; }
+
+/* A brick call. */
+.bst-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.bst-goal { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-field); background: var(--plate-field); }
+.bst-goal > .bs-brick, .bst-goal > .bs-row { margin-left: var(--brick-coupling-depth); }
+.bst-goal .bs-row { flex-wrap: nowrap; }
+
+/* Long chunks stay on one line on their brick; a narrow box scrolls them. */
+.bst-slots, .bst-options, .bst-goal, .bs-bin-bricks, .bst .bs-card, .bst-exercise { max-width: 100%; }
+.bst-goal, .bst .bs-bin-bricks { overflow-x: auto; }
+
+@media (max-width: 760px) {
+  #pane-bausteine { font-size: 14px; }
+  .bst-display { font-size: 40px; line-height: 42px; }
+  .bst .bs-tray, .bst .bs-card, .bst-exercise { padding: var(--space-4); }
+  .bst .bs-tray-head { flex-wrap: wrap; }
+  .bst .bs-bin { grid-template-columns: minmax(0, 1fr); }
+  /* The fields stack here: the bricks still to place stay in sight above them. */
+  .bst-pool { position: sticky; top: 66px; z-index: 5; align-self: stretch; min-height: 0; padding-block: var(--space-2); background: var(--plate-raised); }
+  /* The bottom bar's tabs shrink so that all of them fit a 360 px screen. */
+  .nav-tab { min-width: 0; }
+}

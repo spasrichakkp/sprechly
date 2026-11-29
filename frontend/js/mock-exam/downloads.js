@@ -6,7 +6,7 @@
 import { escapeHTML } from '../shared/html.js';
 
 const EXPORT_BASE = '/api/mira/mock-exam/papers';
-const FALLBACK_NAMES = Object.freeze({ pdf: 'Sprechly-Modelltest.pdf', audio: 'Sprechly-Hoertexte.zip' });
+const FALLBACK_NAMES = Object.freeze({ pdf: 'Sprechly-Schriftliche-Pruefung.pdf', audio: 'Sprechly-Hoertexte.zip' });
 
 /* The file name from `Content-Disposition: attachment; filename="…"`. */
 export function attachmentName(header) {

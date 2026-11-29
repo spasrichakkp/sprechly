@@ -1,6 +1,6 @@
 # Sprechly: speak German with Mira, your AI tutor
 
-**Sprechly** is a free, open-source web app for practising **spoken German**. You talk to **Mira**, an AI German tutor, on a live voice call. She listens, waits for you to finish, answers like a real conversation partner and quietly writes your mistakes on a whiteboard (the *Tafel*). Sprechly also includes **telc B1/B2 exam training**: oral exam simulation with scoring, and a written mock exam (*Modelltest*) with new tasks every time.
+**Sprechly** is a free, open-source web app for practising **spoken German**. You talk to **Mira**, an AI German tutor, on a live voice call. She listens, waits for you to finish, answers like a real conversation partner and quietly writes corrections and better sentences on a whiteboard (the *Tafel*). Sprechly also includes **telc B1/B2 exam training**: oral exam simulation with scoring, and a written mock exam (*Modelltest*) with new tasks every time.
 
 You run it yourself (on your computer or your own server) and bring your own API keys. There are no subscriptions and no tracking.
 
@@ -28,13 +28,14 @@ You run it yourself (on your computer or your own server) and bring your own API
 
 ## Features
 
-- **Einfach Reden: live conversation.** Talk to Mira by voice (or type). Choose *SprachPartner* (natural conversation with gentle corrections afterwards) or *Lehrer* (one focused improvement per sentence). Pick a situation such as flat hunting in Berlin, the Bürgeramt, a doctor's visit or a train ticket check, or describe your own. Conversations are saved and can be continued later.
-- **Tafel: corrections that do not interrupt.** Every mistake goes onto the whiteboard: the wrong words crossed out in red, the fix written above, the rule with a correct example. A small dot under your sentence opens its card.
-- **B1/B2 Prüfungstraining: oral exam simulation.** Timed telc-style practice for all three parts (B1: Kontaktaufnahme, Thema diskutieren, Gemeinsam planen; B2: Präsentation, Diskussion, Problemlösung). Mira plays your exam partner or examiner. When the round ends you get sentence-by-sentence feedback, scores on the telc criteria, learning targets and focused re-practice. Every round is saved.
-- **Modelltest: the written telc exam (B1/B2).** Lesen 1–3, Sprachbausteine 1–2, Hören 1–3 and Schreiben, written fresh each time in the telc format and checked by a second AI that solves every task blind before you see it. Take the full timed paper (225 points, pass mark 135) or practise one part without a clock. You can download each paper as a printable PDF and its listening texts as MP3 files.
+- **Einfach Reden: live conversation.** Talk to Mira by voice (or type). She reacts to your idea and asks one follow-up question, without grammar lectures in between; under your sentence a quiet line shows a better version and why (*Besser: …*), including more natural word choices for your level. Choose *SprachPartner* (a relaxed conversation partner) or *Lehrer* (she also weaves better wording into her replies and now and then invites you to use it). Speak freely, tap a topic starter, or pick a situation such as flat hunting in Berlin, the Bürgeramt, a doctor's visit or a train ticket check, or describe your own. During a call, useful phrases help you keep talking. Conversations are saved and can be continued later. (The written *Besser* line comes with typed turns and the Pipecat and LiveKit calls; with the other live-audio providers Mira says her corrections.)
+- **Tafel: corrections that do not interrupt.** A sentence built well, telc style, gets its mistakes marked on the whiteboard: the wrong words crossed out in red, the fix written above, the rule with a correct example. Any other faulty or clumsy sentence is not picked apart: you just see a short, natural way to say what you meant, with one sentence pattern to reuse. The *Besser* line of a live call, or the small dot under a typed sentence, opens its card.
+- **B1/B2 Mündliche Prüfung: oral exam simulation.** Telc-style practice for all three parts (B1: Kontaktaufnahme, Thema diskutieren, Gemeinsam planen; B2: Über Erfahrungen sprechen, Diskussion, Gemeinsam planen), and for B2 the complete exam with preparation time, an examiner and a rating. A beep and a slow announcement open each part. When a round ends you get sentence-by-sentence feedback, scores on the telc criteria, learning targets and focused re-practice. The Verlauf keeps every part with its whole conversation.
+- **Schriftliche Prüfung: the written telc exam (B1/B2).** Lesen 1–3, Sprachbausteine 1–2, Hören 1–3 and Schreiben, written fresh each time in the telc format and checked by a second AI that solves every task blind before you see it. Take the full timed paper (225 points, pass mark 135) or practise without a clock, and switch between all modules at any time. In a timed B2 paper, listening runs like the recording: reading time, then every text once. B2 asks for the text lengths of the telc practice test. The start page shows how often you practised each part and your last scores. You can download each paper as a printable PDF and its listening texts as MP3 files.
+- **Bausteine: German chunks as bricks.** Learn multi-word units (*teilnehmen an*, *eine Entscheidung treffen*, *Ich bin der Meinung, dass …*) as bricks whose colour says what they do, whose notch says which case they demand, and whose fill shows how well you know them. In short rounds you snap the right noun phrase into the notch, choose the word order a connector demands, build sentences on the five fields of German word order and type chunks from memory. Bricks fill in over several days (spaced repetition). In a brick call Mira steers the conversation towards up to five of them without saying them: a brick reaches *automatic* only when you have said it before she did, three times in two calls (Pipecat or LiveKit; speech recognition cannot tell *den* from *dem*, so calls do not judge that ending). 64 chunks for B1 and B2; their cases and prepositions are not yet checked against a dictionary. The tab's interface is in English.
 - **Satzmaschine: an X-ray reader for German texts.** Paste any text (up to 15,000 words) and hover a word to see its translation, case, base form with article and plural. Lenses show cases and verbs, TeKaMoLo and the Satzklammer, and a KI-Tutor explains words you mark.
 - **Mistake notebook and review cards.** Every mistake becomes a "find and fix" card, scheduled with spaced repetition (SM-2).
-- **One B1 | B2 switch.** It switches the whole app (exam tasks, Mira's level, scenarios, lessons) between B1 and B2.
+- **One B1 | B2 switch.** It switches the whole app (exam tasks, Mira's level, scenarios) between B1 and B2.
 - **Your language.** Mira explains grammar in English, German or your native language (30 languages) and links German grammar to it.
 - **Light and dark theme**, plus a responsive layout for phones.
 - **Accounts.** Invite-only multi-user accounts: each learner sees only their own data. Admins create invites in the app or on the command line.
@@ -45,9 +46,9 @@ You run it yourself (on your computer or your own server) and bring your own API
 | --- | --- |
 | ![Einfach Reden](docs/screenshots/conversation.png) | ![B1 Prüfungstraining](docs/screenshots/exam.png) |
 
-| Written mock exam (Modelltest) | Satzmaschine |
+| Written exam (Schriftliche Prüfung) | Satzmaschine |
 | --- | --- |
-| ![Modelltest](docs/screenshots/modelltest.png) | ![Satzmaschine](docs/screenshots/satzmaschine.png) |
+| ![Schriftliche Prüfung](docs/screenshots/modelltest.png) | ![Satzmaschine](docs/screenshots/satzmaschine.png) |
 
 <details>
 <summary>Light theme</summary>
@@ -70,7 +71,7 @@ Sprechly itself is free. You only pay the speech and AI providers for what you a
 
 | Option | Monthly cost (US$) | What you get |
 | --- | ---: | --- |
-| Sprechly: text features and 4 mock exams | ~0.16 | Typed chat, Tafel and Satzmaschine on free models; each Modelltest ~4 ¢ |
+| Sprechly: text features and 4 mock exams | ~0.16 | Typed chat, Tafel and Satzmaschine on free models; each written paper ~4 ¢ |
 | Sprechly: 2 h live voice | ~1.22 | Pay per use |
 | Sprechly: 5 h live voice | ~3.05 | Pay per use |
 | Sprechly: 10 h live voice (≈ 20 min a day) | ~6.10 | Pay per use |
@@ -91,7 +92,7 @@ Sprechly itself is free. You only pay the speech and AI providers for what you a
   - Deepgram Nova-3 speech recognition listens for the whole call: $0.0048/min ≈ **$0.29/h** (Deepgram's current rate; at the regular $0.0077/min it is $0.46/h).
   - Mira's Aura-2 voice costs $0.030 per 1,000 characters ≈ **$0.32/h**.
   - Mira's replies: **$0**. They run on free OpenRouter models; no GPT (OpenAI) or Claude (Anthropic) models are used.
-- Typed practice, Tafel corrections and the Satzmaschine also run on free models, so they cost nothing. A full Modelltest costs about 2–5 ¢ (two inexpensive models, also not OpenAI or Anthropic).
+- Typed practice, Tafel corrections and the Satzmaschine also run on free models, so they cost nothing. A full written paper costs about 2–5 ¢ (two inexpensive models, also not OpenAI or Anthropic).
 - New Deepgram accounts get free starter credit, so your first months can cost nothing at all.
 
 **Be fair to the subscriptions:** they charge a flat price however much you practise, while Sprechly grows with use. At about 20 hours of live voice a month (40 minutes every day), Sprechly costs about as much as Praktika. Below that it is cheaper than every app in the chart.
@@ -115,6 +116,16 @@ App prices are the monthly-plan list prices reported in 2026 reviews and vendor 
 git clone https://github.com/spasrichakkp/sprechly.git
 cd sprechly
 ```
+
+### One click (easiest)
+
+Double-click **`Sprechly.command`** (macOS) or **`Sprechly.cmd`** (Windows) in the project folder. On Linux run `bash scripts/launch.sh`.
+
+- The first time it runs the full setup below (uv, Python, packages, `.env`, your keys and admin account).
+- After that, every click installs any missing or new packages (in well under a second when nothing is missing), runs the self-check again when `backend/requirements.txt` has changed, starts Sprechly and opens http://127.0.0.1:8000 in your browser.
+- If Sprechly is already running, a click restarts it. Stop it with Ctrl+C or by closing its window.
+
+`--no-browser` (Windows: `-NoBrowser`) skips opening the browser. If macOS refuses to open `Sprechly.command` because the folder came from a downloaded ZIP, right-click it → **Open** once.
 
 ### Automatic setup (recommended)
 
@@ -177,10 +188,10 @@ Sprechly itself is free. You pay the providers directly, at their prices:
 | Service | Used for | Where to set it | Get a key |
 | --- | --- | --- | --- |
 | **Deepgram** | Speech recognition (Nova-3) and Mira's German voice (Aura-2) during live calls | `DEEPGRAM_API_KEY` in `.env` (one key for the server) | [console.deepgram.com](https://console.deepgram.com) (new accounts get starter credit) |
-| **OpenRouter** | Mira's replies, corrections, exam feedback, Satzmaschine, Modelltest | Per account: Einstellungen → Dein Konto, or `sprechly-admin set-openrouter-key` | [openrouter.ai/keys](https://openrouter.ai/keys) |
+| **OpenRouter** | Mira's replies, corrections, exam feedback, Satzmaschine, written exam | Per account: Einstellungen → Dein Konto, or `sprechly-admin set-openrouter-key` | [openrouter.ai/keys](https://openrouter.ai/keys) |
 
-- **Free models first.** Every AI request tries two free OpenRouter models (`MIRA_FREE_MODELS`) and only falls back to a cheap automatic model (`MIRA_FALLBACK_MODEL=openrouter/auto`, Anthropic and OpenAI excluded) if both fail or are rate-limited. Set `MIRA_FALLBACK_MODEL=` (empty) to use free models only.
-- **The Modelltest** uses two inexpensive models (a writer and a blind solver, which must be different models) because free models were not reliable enough for exam tasks. A full paper costs a few cents.
+- **Free models first.** Every AI request tries a free OpenRouter model and then `openrouter/free`, which picks another free model at random (`MIRA_FREE_MODELS`; the random pick cannot be restricted to a vendor), and only falls back to a cheap automatic model (`MIRA_FALLBACK_MODEL=openrouter/auto`, Anthropic and OpenAI excluded) if both fail or are rate-limited. Set `MIRA_FALLBACK_MODEL=` (empty) to use free models only.
+- **The written exam** uses two inexpensive models (a writer and a blind solver, which must be different models) because free models were not reliable enough for exam tasks. A full paper costs a few cents.
 - OpenRouter keys are checked before they are saved, stored **encrypted** with your `SECRET_KEY`, and never sent back to the browser (only the last four characters are shown). If you change `SECRET_KEY`, every account must save its key again.
 - Without an OpenRouter key, typed chat falls back to a built-in offline teaching engine; live calls and AI feedback need a key.
 
@@ -204,9 +215,9 @@ All settings live in `.env` (see `.env.example` for every option with comments).
 | `SECRET_KEY` | (required) | Random string of at least 32 characters; also encrypts the saved OpenRouter keys |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./sprechly.db` | SQLite file in the project folder (PostgreSQL also works) |
 | `DEEPGRAM_API_KEY` | (empty) | Needed for live voice calls |
-| `MIRA_FREE_MODELS` | two `:free` models | Tried first for every AI request |
+| `MIRA_FREE_MODELS` | a `:free` model, `openrouter/free` | Tried first for every AI request |
 | `MIRA_FALLBACK_MODEL` | `openrouter/auto` | Cheap fallback; empty = free models only |
-| `MIRA_MOCK_EXAM_MODEL` / `MIRA_MOCK_EXAM_SOLVER_MODEL` | DeepSeek / GLM flash models | Writer and blind solver of the Modelltest |
+| `MIRA_MOCK_EXAM_MODEL` / `MIRA_MOCK_EXAM_SOLVER_MODEL` | DeepSeek / GLM flash models | Writer and blind solver of the written exam |
 | `MIRA_PIPECAT_TTS_VOICE` | `aura-2-viktoria-de` | Mira's voice |
 | `MIRA_CALL_IDLE_TIMEOUT_SECS` / `MIRA_CALL_MAX_DURATION_SECS` | `180` / `1800` | A call ends after 3 minutes of silence or 30 minutes in total |
 | `MIRA_HOST` / `MIRA_PORT` | `127.0.0.1` / `8000` | Where the server listens (set when starting the script) |
@@ -251,19 +262,20 @@ Two backend tests call Microsoft's Edge text-to-speech service over the network 
 backend/                 FastAPI app (Python 3.11+), layered route → service → repository
   app/api/routes/        thin HTTP and WebSocket endpoints, one module per area
   app/services/          domain logic: tutor, live (Pipecat voice pipeline), exam, mock_exam,
-                         tafel, satzmaschine, auth, learner, srs, llm
+                         tafel, satzmaschine, bausteine, auth, learner, srs, llm
   app/repositories/      all database queries (SQLAlchemy 2.0 async)
-  app/content/           frozen teaching content: exam topics, scenarios, lessons, languages
+  app/content/           frozen teaching content: exam topics, scenarios, languages
   app/models/, schemas/  database models and Pydantic v2 request/response models
   alembic/               database migrations
   tests/                 pytest suites
 frontend/                browser app: plain JavaScript modules and CSS, no build step
-  js/                    controllers (app, live conversation, exam, Modelltest, Satzmaschine,
-                         whiteboard) with their methods grouped by feature in folders
+  js/                    controllers (app, live conversation, exam, written exam, Satzmaschine,
+                         Bausteine, whiteboard) with their methods grouped by feature in folders
   home.html, about.html, faq.html, login.html   public pages and login
 tests/                   Node tests for the frontend
-scripts/                 setup, start-mira, sprechly-admin: .sh for macOS/Linux,
-                         .cmd + .ps1 for Windows
+scripts/                 launch (one click), setup, start-mira, sprechly-admin: .sh for
+                         macOS/Linux, .cmd + .ps1 for Windows
+Sprechly.command, Sprechly.cmd   double-click launchers (macOS, Windows) for scripts/launch
 docs/                    README images: screenshots and the cost chart (docs/cost_chart.py)
 ```
 

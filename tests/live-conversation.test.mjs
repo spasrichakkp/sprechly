@@ -54,6 +54,37 @@ test('VAD waits for sustained speech, keeps preroll, commits after a pause', () 
   live.stop();
 });
 
+test('the connection chosen in the settings is kept, also over the server preference', async () => {
+  const saved = new Map([['mira_live_provider', 'livekit']]);
+  const storage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  const { fetch } = globalThis;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ configured: true, preferred_provider: 'pipecat' }) });
+  const changes = {};
+  for (const id of ['live-provider', 'live-pace']) element(id).addEventListener = (name, fn) => { changes[id] = fn; };
+  try {
+    const live = new MiraLiveConversation({ voice: {}, speech: {} });
+    await live.loadAvailability();
+    assert.equal(live.provider.value, 'livekit');
+
+    live.pace.value = 'patient';
+    changes['live-pace']();
+    assert.equal(saved.get('mira_live_pace'), 'patient');
+
+    saved.delete('mira_live_provider'); // nothing chosen: the server's preference counts
+    await live.loadAvailability();
+    assert.equal(live.provider.value, 'pipecat');
+  } finally {
+    globalThis.fetch = fetch;
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+    for (const id of ['live-provider', 'live-pace']) element(id).addEventListener = () => {};
+    element('live-provider').value = 'openrouter';
+    element('live-pace').value = 'balanced';
+  }
+});
+
 test('interrupt stops every scheduled audio source and rejects late chunks', () => {
   const { live } = fixture();
   let stopped = 0;
@@ -128,13 +159,50 @@ test('ending while microphone permission is pending stops a late stream', async 
     mediaDevices: { getUserMedia: () => new Promise(resolve => { resolveMic = resolve; }) },
   } });
   const starting = live.start();
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve)); // until the permission prompt is up
   live.stop();
   resolveMic({ getTracks: () => [{ stop() { stopped++; } }] });
   await starting;
   assert.equal(stopped, 1);
-  assert.equal(closed, 1);
+  assert.equal(closed, 2); // playback and capture
   assert.equal(live.active, false);
+});
+
+test('Mira plays at the device rate while the microphone is captured at 16 kHz', async () => {
+  const { live } = fixture();
+  live.active = false;
+  const asked = [];
+  globalThis.AudioContext = class {
+    constructor(options) { this.sampleRate = options.sampleRate || 48000; asked.push(options.sampleRate); }
+    resume = async () => {};
+    close = async () => {};
+  };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {
+    mediaDevices: { getUserMedia: () => new Promise(() => {}) },
+  } });
+  void live.start();
+  await Promise.resolve();
+  assert.deepEqual(asked, [undefined, 16000]);
+  assert.equal(live.audioContext.sampleRate, 48000);
+  assert.equal(live.captureContext.sampleRate, 16000);
+
+  const nativeWebSocket = globalThis.WebSocket;
+  const nativeLocation = globalThis.location;
+  const sockets = [];
+  globalThis.WebSocket = class { static OPEN = 1; sent = []; constructor() { sockets.push(this); } send(value) { this.sent.push(value); } close() {} };
+  globalThis.location = { protocol: 'http:', host: 'localhost' };
+  try {
+    live.capture = { disconnect() {} };
+    live.abort = new AbortController();
+    await live.connectLiveSocket('pipecat', 'free_conversation', live.generation);
+    sockets[0].onopen();
+    assert.equal(JSON.parse(sockets[0].sent[0]).sample_rate, 16000);
+  } finally {
+    live.stop();
+    globalThis.WebSocket = nativeWebSocket;
+    if (nativeLocation === undefined) delete globalThis.location;
+    else globalThis.location = nativeLocation;
+  }
 });
 
 test('mute disables the actual microphone track and discards unfinished input', () => {
@@ -480,7 +548,7 @@ test('a just-created LiveKit conversation starts fresh if the client falls back 
   globalThis.location = { protocol: 'http:', host: 'localhost' };
   app.currentConversationId = 21;
   live.capture = { disconnect() {} };
-  live.audioContext = { sampleRate: 16000, close: async () => {} };
+  live.captureContext = { sampleRate: 16000, close: async () => {} };
   live.abort = new AbortController();
   live.livekitFallbackFreshConversation = true;
   try {
@@ -493,7 +561,7 @@ test('a just-created LiveKit conversation starts fresh if the client falls back 
 
     const resumed = fixture();
     resumed.live.capture = { disconnect() {} };
-    resumed.live.audioContext = { sampleRate: 16000, close: async () => {} };
+    resumed.live.captureContext = { sampleRate: 16000, close: async () => {} };
     resumed.live.abort = new AbortController();
     resumed.app.currentConversationId = 22;
     await resumed.live.connectLiveSocket('pipecat', 'free_conversation', resumed.live.generation);

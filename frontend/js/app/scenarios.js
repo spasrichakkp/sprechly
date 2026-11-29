@@ -1,4 +1,4 @@
-/* Scenarios: the hub, the header picker, the studio for own scenarios, selecting and deleting. */
+/* Scenarios: the conversation topic, the hub, the studio for own scenarios, selecting and deleting. */
 
 export const scenarios = {
   bindScenarioEvents() {
@@ -8,6 +8,9 @@ export const scenarios = {
     const btnToggleCreator = document.getElementById('btn-toggle-creator');
     const formCustom = document.getElementById('form-custom-scenario');
     const creatorArrow = document.getElementById('creator-arrow');
+
+    document.getElementById('btn-topic-free')?.addEventListener('click', () => this.setScenarioTopic(false));
+    document.getElementById('btn-topic-scenario')?.addEventListener('click', () => this.setScenarioTopic(true));
 
     // Open/Close Modal
     if (btnOpen && modal) {
@@ -109,11 +112,11 @@ export const scenarios = {
       if (!resp.ok) return;
       this.scenarios = await resp.json();
 
+      // A chosen situation that this level no longer lists ends the roleplay topic.
+      if (!this.scenarios.some(s => s.is_active)) this.useScenarioTopic = false;
       const active = this.scenarios.find(s => s.is_active) || this.scenarios[0];
       if (active) {
         this.currentScenarioId = active.id;
-        const titleEl = document.getElementById('current-scenario-title');
-        if (titleEl) titleEl.textContent = active.title;
         if (this.whiteboard) {
           this.whiteboard.currentScenarioId = active.id;
         }
@@ -125,19 +128,30 @@ export const scenarios = {
     }
   },
 
-  /* The "Dein Gespräch" dropdown is a second view of the same scenario list as the
-     header picker; both change the scenario Mira actually uses. */
-  renderScenarioSelect() {
-    const select = document.getElementById('select-scenario');
-    if (!select || !this.scenarios.length) return;
-    select.innerHTML = this.scenarios
-      .map(s => `<option value="${this.escapeHtml(s.id)}">${this.escapeHtml(s.title)}</option>`)
-      .join('');
-    select.value = this.currentScenarioId;
+  /* One topic for typed and spoken turns: free conversation, or the chosen situation. */
+  activeTopicId() {
+    return this.useScenarioTopic ? this.currentScenarioId : 'free_conversation';
+  },
+
+  setScenarioTopic(useScenario) {
+    this.useScenarioTopic = useScenario;
+    this.renderTopicChips();
+  },
+
+  renderTopicChips() {
+    const free = document.getElementById('btn-topic-free');
+    const chosen = document.getElementById('btn-topic-scenario');
+    if (!free || !chosen) return;
+    const scenario = this.scenarios.find(s => s.id === this.currentScenarioId);
+    chosen.hidden = !scenario;
+    chosen.textContent = scenario?.title || '';
+    chosen.title = scenario?.title || '';
+    free.setAttribute('aria-pressed', String(!this.useScenarioTopic));
+    chosen.setAttribute('aria-pressed', String(this.useScenarioTopic));
   },
 
   renderScenariosList() {
-    this.renderScenarioSelect();
+    this.renderTopicChips();
     const grid = document.getElementById('scenarios-grid');
     if (!grid) return;
 
@@ -211,15 +225,10 @@ export const scenarios = {
   async selectScenario(scenarioId, title, promptContext = null) {
     try {
       // Choosing a scenario opens the conversation; never end a running B1 round unasked.
-      if (this.exam?.isExamRunning && this.switchTab('conversation') === false) {
-        this.renderScenarioSelect();
-        return;
-      }
+      if (this.exam?.isExamRunning && this.switchTab('conversation') === false) return;
       if (this.live?.active || this.live?.connecting) this.live.stop();
       this.currentScenarioId = scenarioId;
-
-      const titleEl = document.getElementById('current-scenario-title');
-      if (titleEl) titleEl.textContent = title;
+      this.useScenarioTopic = true;
 
       await fetch(`/api/mira/scenarios/select/${encodeURIComponent(scenarioId)}`, {
         method: 'POST'

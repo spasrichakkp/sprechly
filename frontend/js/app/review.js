@@ -1,4 +1,11 @@
-/* The mistake notebook and the review cards (SM-2 spaced repetition). */
+/* The mistake notebook and the review cards (SM-2 spaced repetition). A "find and fix"
+   card is answered first (typed or spoken, checked against Mira's fix); the check
+   suggests a rating, the learner still picks it. */
+import { mountFixPractice } from '../shared/fix-practice.js';
+import { suggestedGrade, taskFromReviewCard } from '../shared/practice-tasks.js';
+
+const GRADE_LABELS = { 1: '1 Nochmals', 3: '3 Schwer', 4: '4 Gut', 5: '5 Einfach' };
+const dueLabel = count => `${count} ${count === 1 ? 'Karte' : 'Karten'} fällig`;
 
 export const review = {
   async loadSRSData() {
@@ -7,7 +14,7 @@ export const review = {
       if (!resp.ok) return;
       const data = await resp.json();
       this.dueCards = data.cards || [];
-      this.srsDueCount.textContent = `${this.dueCards.length} Karten fällig`;
+      this.srsDueCount.textContent = dueLabel(this.dueCards.length);
       this.currentCardIndex = 0;
       this.displayCurrentCard();
       this.renderMistakeNotebook(data);
@@ -26,16 +33,62 @@ export const review = {
     }
   },
 
-  // A card is rated only after its answer was seen.
+  // A card is rated only after its answer was seen. Turning it over ends the answer box.
   setCardFlipped(flipped) {
     this.flashcardStage.classList.toggle('flipped', flipped);
+    if (flipped) this.cardPractice?.reveal({ quiet: true });
     const hasCard = this.currentCardIndex < this.dueCards.length;
     document.querySelectorAll('.btn-rate').forEach(btn => { btn.disabled = !flipped || !hasCard; });
     const hint = document.getElementById('srs-rate-hint');
-    if (hint) hint.hidden = flipped || !hasCard;
+    // The answer box says what to do; after it, the hint carries the suggested rating.
+    if (hint) hint.hidden = !hasCard || (!this.suggestedCardGrade && (flipped || Boolean(this.cardPractice)));
+  },
+
+  // Highlight the rating the answer suggests; the learner may still choose another one.
+  suggestCardGrade(grade) {
+    this.suggestedCardGrade = grade;
+    document.querySelectorAll('.btn-rate').forEach(btn => {
+      btn.classList.toggle('is-suggested', Number(btn.dataset.grade) === grade);
+    });
+    const hint = document.getElementById('srs-rate-hint');
+    if (!hint) return;
+    hint.textContent = grade
+      ? `Vorschlag: ${GRADE_LABELS[grade]} – du entscheidest.`
+      : 'Erst überlegen, dann die Karte umdrehen und bewerten.';
+    hint.hidden = !grade && (this.flashcardStage.classList.contains('flipped') || Boolean(this.cardPractice));
+    if (grade) document.querySelector(`.btn-rate[data-grade="${grade}"]`)?.focus({ preventScroll: true });
+  },
+
+  // The answer box under a "find and fix" card; other cards are only turned over.
+  mountCardPractice(card) {
+    this.cardPractice?.destroy();
+    this.cardPractice = null;
+    const box = document.getElementById('srs-answer');
+    const frontHint = document.getElementById('card-front-hint');
+    const task = card ? taskFromReviewCard(card) : null;
+    if (frontHint) frontHint.textContent = task ? 'Schreib deine Korrektur unten – oder klick zum Umdrehen' : 'Klicken zum Umdrehen';
+    if (box) box.hidden = !task;
+    if (box && task) this.cardPractice = mountFixPractice(box, task, {
+      showPrompt: false,
+      showSolution: false,
+      finalOnWrong: true,
+      log: false,
+      autofocus: Boolean(document.getElementById('pane-srs')?.classList.contains('active')),
+      speak: text => this.speech.speakTextDirect(text, 0.85),
+      canDictate: () => !this.live?.active && !this.live?.connecting,
+      onChange: result => {
+        if (!result.done) return;
+        if (!this.flashcardStage.classList.contains('flipped')) this.setCardFlipped(true);
+        this.suggestCardGrade(suggestedGrade(result));
+      }
+    });
+    this.suggestCardGrade(null);
   },
 
   displayCurrentCard() {
+    this.cardPractice?.destroy();
+    this.cardPractice = null;
+    this.suggestCardGrade(null);
     this.setCardFlipped(false);
     this.setSrsMessage('');
 
@@ -45,10 +98,12 @@ export const review = {
       this.cardBackAnswer.textContent = "Alle Wiederholungen für heute erledigt.";
       this.cardBackExplanation.textContent = "Komm morgen wieder oder erstelle neue Karten im Gespräch.";
       this.setCardFlipped(false);
+      this.mountCardPractice(null);
       return;
     }
 
     const card = this.dueCards[this.currentCardIndex];
+    this.mountCardPractice(card);
     const position = `Karte ${this.currentCardIndex + 1} von ${this.dueCards.length}`;
     if (card.source === 'tafel') {
       // "Find and fix" card from a live Tafel correction: the front holds the learner's
@@ -107,7 +162,7 @@ export const review = {
           const res = await resp.json();
 
           this.currentCardIndex++;
-          this.srsDueCount.textContent = `${Math.max(0, this.dueCards.length - this.currentCardIndex)} Karten fällig`;
+          this.srsDueCount.textContent = dueLabel(Math.max(0, this.dueCards.length - this.currentCardIndex));
           this.displayCurrentCard();
           if (res.mistake_mastered) {
             this.setSrsMessage(`Gemeistert: „${card.word}“ → „${card.definition}“. Dreimal hintereinander gewusst – der Fehler ist aus deinem Notizbuch abgehakt.`, 'success');

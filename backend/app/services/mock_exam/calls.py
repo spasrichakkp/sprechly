@@ -6,9 +6,15 @@ import httpx
 from loguru import logger
 
 from app.core.config import settings
-from app.services.llm.openrouter import ProviderReplyError, complete_json, model_chain, open_client
+from app.services.llm.openrouter import (
+    ProviderReplyError,
+    complete_json,
+    is_free,
+    model_chain,
+    open_client,
+)
 
-UNAVAILABLE = "Der Modelltest kann gerade nicht erstellt werden. Bitte versuche es gleich noch einmal."
+UNAVAILABLE = "Die Prüfung kann gerade nicht erstellt werden. Bitte versuche es gleich noch einmal."
 PROVIDER_ATTEMPTS = 2
 UNCLEAR = "Dieser Prüfungsteil konnte nicht zuverlässig erstellt werden. Bitte versuche es noch einmal."
 
@@ -51,7 +57,7 @@ def attempt_model(model: str, attempt: int, attempts: int) -> str:
     """When the chain starts with a free model: free for every attempt but the last, which goes
     straight to the cheap fallback (free models miss the telc format the same way twice). A chosen
     paid model keeps every attempt (the auto router is no better at the hardest Teile)."""
-    free_first = model_chain(model)[0].endswith(":free")
+    free_first = is_free(model_chain(model)[0])
     return settings.MIRA_FALLBACK_MODEL if free_first and attempt == attempts and settings.MIRA_FALLBACK_MODEL else model
 
 

@@ -11,19 +11,20 @@ from fastapi import APIRouter, Depends, FastAPI
 from app.api.deps import require_login
 from app.api.routes import (
     auth,
+    bausteine,
     conversations,
     exam,
     exam_sessions,
     health,
     learner,
     learner_data,
-    lessons,
     live_gemini,
     live_livekit,
     live_openrouter,
     live_pipecat,
     live_realtime,
     mock_exam,
+    progress,
     satzmaschine,
     scenarios,
     speech,
@@ -38,7 +39,6 @@ PROTECTED_ROUTERS: tuple[APIRouter, ...] = (
     learner.router,
     conversations.router,
     tutor.router,
-    lessons.router,
     srs.router,
     learner_data.router,
     speech.router,
@@ -49,6 +49,8 @@ PROTECTED_ROUTERS: tuple[APIRouter, ...] = (
     exam_sessions.router,
     satzmaschine.router,
     mock_exam.router,
+    progress.router,
+    bausteine.router,
 )
 
 LIVE_SOCKET_ROUTERS: tuple[APIRouter, ...] = (

@@ -1,15 +1,19 @@
 """Modelltest downloads: the paper as PDF (solutions only once revealed) and the Hören texts as MP3s."""
 
 import io
+import re
 import zipfile
 
 import pytest
 from reportlab import rl_config
 
+from app.content.telc_written import instruction_for
+from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
 from app.services.mock_exam import audio, export
 from app.services.mock_exam.pdf_layout import plain, safe
 from app.services.mock_exam.pdf_teile import clip_file_name, points
+from app.services.mock_exam.prompts import solver_prompt
 from tests.test_mock_exam import fake_model  # noqa: F401 (fixture)
 
 BASE = "/api/mira/mock-exam/papers"
@@ -50,6 +54,47 @@ async def test_pdf_has_the_teil_and_answer_sheet_and_solutions_only_after_scorin
     assert b"Auswertung" in after and b"Hauptidee" in after
 
     assert (await client.get(f"{BASE}/p-unknown/export/pdf")).status_code == 404
+
+
+# "Für eine Situation …", "zwei Situationen": a count the key may not match (a paper has one or two x).
+X_COUNT = re.compile(r"(?i)\b(für|genau|nur) (eine|einer|zwei) situation|\b(zwei|drei|\d) situationen")
+
+
+@pytest.mark.asyncio
+async def test_lesen_3_instructions_never_name_how_many_situations_have_no_ad(
+    client, fake_model, learner_openrouter_key, readable_pdf  # noqa: F811
+):
+    for level in ExamLevel:
+        assert not X_COUNT.search(instruction_for(MockSection.LESEN_3, level))
+        assert not X_COUNT.search(solver_prompt(MockSection.LESEN_3, level))
+    await client.post(f"{BASE}", json={"id": "p-pdf-x", "mode": "practice", "sections": ["lesen_3"]})
+    paper = (await client.post(f"{BASE}/p-pdf-x/sections/lesen_3/prepare")).json()
+    assert not X_COUNT.search(paper["instruction"])
+    pdf = (await client.get(f"{BASE}/p-pdf-x/export/pdf")).content.decode("latin-1")
+    assert "schreiben Sie x" in pdf and not X_COUNT.search(pdf)
+
+
+@pytest.mark.asyncio
+async def test_hoeren_titles_stay_neutral_in_the_candidate_part_even_after_scoring(
+    client, fake_model, learner_openrouter_key, readable_pdf  # noqa: F811
+):
+    await client.post(f"{BASE}", json={"id": "p-pdf-titles", "mode": "practice", "sections": ["hoeren_1"]})
+    await client.post(f"{BASE}/p-pdf-titles/sections/hoeren_1/prepare")
+    await client.post(f"{BASE}/p-pdf-titles/submit", json={"sections": ["hoeren_1"]})
+
+    pdf = (await client.get(f"{BASE}/p-pdf-titles/export/pdf")).content
+    solutions = pdf.rfind(b"Auswertung")  # the heading of the solutions, after the contents on the cover
+    candidate, revealed = pdf[:solutions], pdf[solutions:]
+    assert b"Plastikverbot" not in candidate and b"Text 1" in candidate  # the title would answer the item
+    assert b"Plastikverbot" in revealed  # shown with the transcript
+
+
+@pytest.mark.asyncio
+async def test_b1_schreiben_pdf_names_no_word_target(client, fake_model, learner_openrouter_key, readable_pdf):  # noqa: F811
+    await client.post(f"{BASE}", json={"id": "p-pdf-write", "mode": "practice", "sections": ["schreiben"]})
+    await client.post(f"{BASE}/p-pdf-write/sections/schreiben/prepare")
+    pdf = (await client.get(f"{BASE}/p-pdf-write/export/pdf")).content
+    assert b"Anrede und Gru" in pdf and b"Ziel" not in pdf
 
 
 @pytest.mark.asyncio

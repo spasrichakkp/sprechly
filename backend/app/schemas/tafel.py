@@ -1,10 +1,16 @@
-"""A correction of one learner sentence for the Tafel: every mistake with its rule."""
+"""What the Tafel shows for one learner turn: its mistakes, or a better way to say it."""
 
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
 MAX_FIXES = 8
+MAX_TIP_CHARS = 200
+
+
+class CorrectionKind(StrEnum):
+    FIX = "fix"  # the learner's sentence holds up: its mistakes are marked, with their rules
+    REWRITE = "rewrite"  # it does not: Mira's short, natural version, without a mistake list
 
 
 class LiveErrorCategory(StrEnum):
@@ -36,8 +42,11 @@ class LiveErrorFix(BaseModel):
 
 
 class LiveCorrection(BaseModel):
+    # Cards saved before there were two kinds are all fixes.
+    kind: CorrectionKind = CorrectionKind.FIX
     original: str = Field(min_length=1, max_length=400)
+    # The minimally corrected sentence (fix) or the better version (rewrite).
     corrected: str = Field(min_length=1, max_length=400)
     fixes: list[LiveErrorFix] = Field(default_factory=list, max_length=MAX_FIXES)
-    # How the whole sentence is built when its structure (not one word) was wrong.
-    sentence_structure: str = Field(default="", max_length=320)
+    # A rewrite's reusable sentence pattern.
+    tip: str = Field(default="", max_length=MAX_TIP_CHARS)

@@ -1,6 +1,7 @@
 """Modelltest papers and their Teile (``mock_exam_papers``, ``mock_exam_sections``), scoped by learner."""
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,3 +64,20 @@ async def recent_themes(db: AsyncSession, user_id: int, limit: int) -> list[str]
         .limit(limit)
     )
     return list(rows.all())
+
+
+async def scored_sections(
+    db: AsyncSession, user_id: int, level: ExamLevel | None = None, since: datetime | None = None
+) -> Sequence[MockExamSection]:
+    """Scored Teile (of one level or all, since a moment or ever), oldest first."""
+    query = (
+        select(MockExamSection)
+        .join(MockExamPaper, MockExamPaper.id == MockExamSection.paper_id)
+        .where(MockExamSection.user_id == user_id, MockExamSection.scored_at.is_not(None))
+    )
+    if level is not None:
+        query = query.where(MockExamPaper.level == level.value)
+    if since is not None:
+        query = query.where(MockExamSection.scored_at >= since)
+    rows = await db.scalars(query.order_by(MockExamSection.scored_at.asc()))
+    return rows.all()

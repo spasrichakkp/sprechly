@@ -1,0 +1,91 @@
+/* The history ("Verlauf") of the oral exam: exam cards, practice rounds and one conversation. */
+.history { display: flex; min-width: 0; flex-direction: column; gap: 14px; color: var(--m-text); }
+.history-head h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 24px; }
+.history-head h3 .ex-icon { width: 28px; height: 28px; color: var(--m-brand); }
+#pane-b1-exam .history-head p { margin: 4px 0 0; color: var(--m-muted); font-size: 13px; }
+.history-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.history-stats li { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 12px; padding: 14px; border: 1px solid var(--m-line); border-radius: 16px; background: var(--m-panel); }
+.history-stats .ex-icon { width: 28px; height: 28px; grid-row: span 2; color: var(--m-brand); }
+.history-stats strong { font-size: 21px; font-variant-numeric: tabular-nums; }
+.history-stats span { color: var(--m-muted); font-size: 11.5px; line-height: 1.35; }
+.history-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.history-filter { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--m-line); border-radius: 999px; background: var(--m-panel); color: var(--m-muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.history-filter[aria-pressed="true"] { border-color: var(--m-brand); background: var(--m-brand); color: var(--m-panel); }
+.history-list { display: flex; flex-direction: column; gap: 12px; }
+.history-notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--m-amber-bg); color: var(--m-amber); font-size: 13px; }
+.history-loading { margin: 0; padding: 24px; color: var(--m-muted); text-align: center; }
+.history-empty { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 36px 20px; border: 2px dashed var(--m-line); border-radius: 20px; color: var(--m-muted); }
+.history-empty .ex-icon { width: 44px; height: 44px; color: var(--m-brand); }
+.practice-session-unsynced { color: var(--m-amber); font-weight: 650; }
+
+.history-kicker { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--m-subtle); font-size: 11px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+.history-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 11px; border-radius: 999px; background: var(--m-soft); color: var(--m-muted); font-size: 12px; font-weight: 750; }
+.history-chip[data-verdict="passed"] { background: var(--m-green-bg); color: var(--m-green); }
+.history-chip[data-verdict="failed"] { background: color-mix(in srgb, var(--m-red) 18%, transparent); color: var(--m-red); }
+.history-chip[data-verdict="open"] { background: var(--m-amber-bg); color: var(--m-amber); }
+
+/* A full exam with its four parts */
+.history-exam { padding: 16px; border: 1px solid var(--m-line); border-radius: 20px; background: linear-gradient(135deg, color-mix(in srgb, var(--ex-4) 15%, var(--m-panel)), var(--m-panel) 60%); }
+.history-exam > header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.history-exam > header .history-chip { margin: 0 0 0 auto; }
+.history-exam-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; background: var(--ex-4); color: var(--m-panel); }
+.history-exam-icon .ex-icon { width: 28px; height: 28px; }
+.history-exam h4 { margin: 2px 0 0; font-size: 16px; }
+.history-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.history-tile { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border: 1px solid var(--m-line); border-top: 4px solid var(--tone); border-radius: 14px; background: var(--m-bg); color: var(--m-text); font: inherit; text-align: left; cursor: pointer; transition: transform .15s ease, border-color .15s ease; }
+.history-tile:hover:not(:disabled) { border-color: var(--tone); transform: translateY(-2px); }
+.history-tile:disabled { opacity: .5; cursor: default; }
+.history-tile .ex-badge { width: 38px; height: 38px; }
+.history-tile-name { display: flex; flex-direction: column; font-size: 13px; font-weight: 700; line-height: 1.35; }
+.history-tile-name small { color: var(--tone); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; }
+.history-tile-meta { display: flex; align-items: center; gap: 5px; color: var(--m-muted); font-size: 11.5px; }
+.history-tile-grades { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.history-tile-grades .exam-grade { width: 24px; height: 24px; border-radius: 7px; font-size: 11.5px; }
+.history-tile-grades b { margin-left: 4px; font-size: 12px; }
+
+/* One practice round or older report */
+.history-card { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border: 1px solid var(--m-line); border-left: 4px solid var(--tone); border-radius: 16px; background: var(--m-panel); }
+.history-card-body { min-width: 0; flex: 1; }
+.history-card h4 { margin: 3px 0 0; font-size: 15px; }
+#pane-b1-exam .history-topic { margin: 2px 0 0; overflow-wrap: anywhere; color: var(--m-muted); font-size: 13px; line-height: 1.5; }
+#pane-b1-exam .history-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; color: var(--m-subtle); font-size: 11.5px; }
+.history-meta span { display: flex; align-items: center; gap: 5px; }
+.history-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* One conversation */
+.history-back { display: flex; align-items: center; gap: 6px; align-self: flex-start; padding: 8px 14px; border: 1px solid var(--m-line); border-radius: 999px; background: var(--m-panel); color: var(--m-text); font: inherit; font-size: 13px; cursor: pointer; }
+.history-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.history-tabs button { display: flex; align-items: center; gap: 8px; padding: 5px 14px 5px 5px; border: 1px solid var(--m-line); border-radius: 999px; background: var(--m-panel); color: var(--m-muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.history-tabs button .ex-badge { width: 30px; height: 30px; border-radius: 50%; }
+.history-tabs button[aria-selected="true"] { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, var(--m-panel)); color: var(--m-text); }
+.history-tabs button:disabled { opacity: .45; cursor: default; }
+.history-tabs .history-chip { margin: 0 0 0 auto; }
+.history-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--m-line); border-left: 4px solid var(--tone); border-radius: 16px; background: var(--m-panel); }
+.history-detail-head > div:nth-child(2) { min-width: 0; flex: 1 1 220px; }
+.history-detail-head .ex-badge { width: 56px; height: 56px; }
+.history-detail-head h3 { margin: 3px 0 0; font-size: 20px; }
+.history-talk-title { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 14px; }
+.history-talk { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 18px; border: 1px solid var(--m-line); border-radius: 20px; background: var(--m-bg); list-style: none; }
+#pane-b1-exam .history-talk li { --tone: var(--m-brand); display: flex; max-width: 84%; align-items: flex-start; gap: 10px; }
+#pane-b1-exam .history-talk li[data-speaker="examiner"] { --tone: var(--ex-2); }
+#pane-b1-exam .history-talk li[data-speaker="user"] { --tone: var(--ex-1); flex-direction: row-reverse; align-self: flex-end; }
+.history-avatar { display: grid; width: 38px; height: 38px; flex: none; place-items: center; border-radius: 50%; background: var(--tone); color: var(--m-panel); }
+.history-avatar .ex-icon { width: 20px; height: 20px; }
+.history-bubble { min-width: 0; padding: 10px 14px; border: 1px solid var(--m-line); border-radius: 4px 16px 16px; background: color-mix(in srgb, var(--tone) 10%, var(--m-panel)); }
+.history-talk li[data-speaker="user"] .history-bubble { border-radius: 16px 4px 16px 16px; }
+#pane-b1-exam .history-bubble p { margin: 0; overflow-wrap: anywhere; color: var(--m-text); font-size: 14px; line-height: 1.65; }
+.history-author { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+#pane-b1-exam .history-author strong { color: var(--tone); font-size: 11.5px; }
+.history-author :is(time, em) { color: var(--m-subtle); font-size: 10.5px; }
+
+@media (max-width: 900px) {
+  .history-stats, .history-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .history-card { flex-wrap: wrap; }
+  .history-card-actions { width: 100%; }
+  .history-card-actions > button { flex: 1; }
+  #pane-b1-exam .history-talk { padding: 10px; }
+  #pane-b1-exam .history-talk li { max-width: 100%; }
+  .history-avatar { width: 30px; height: 30px; }
+}

@@ -16,9 +16,13 @@ export function tafelSessionStart(session) {
 export const TAFEL_KIND_LABELS = { einfach_reden: 'Einfach Reden', b1: 'B1 Prüfung' };
 
 export function tafelFixCount(session) {
-  const fixes = session?.fix_count || session?.correction_count || 0;
-  if (!fixes) return 'noch keine Fehler';
-  return fixes === 1 ? '1 Fehler' : `${fixes} Fehler`;
+  const rewrites = session?.rewrite_count || 0;
+  // Cards without a mistake list that are no rewrites (old ones) count as one each.
+  const fixes = session?.fix_count || (rewrites ? 0 : session?.correction_count || 0);
+  const parts = [];
+  if (fixes) parts.push(`${fixes} Fehler`);
+  if (rewrites) parts.push(`${rewrites}× besser gesagt`);
+  return parts.join(' · ') || 'noch keine Fehler';
 }
 
 export function currentSessionLabel(sessionId, session) {

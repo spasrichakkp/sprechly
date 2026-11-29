@@ -3,9 +3,11 @@
 import pytest
 
 from app.core.config import Settings, settings
+from app.services.llm import openrouter
 from app.services.llm.openrouter import (
     ProviderReplyError,
     complete_json,
+    is_free,
     json_mode_payload,
     model_chain,
     reasoning_chain,
@@ -37,7 +39,7 @@ def test_defaults_are_free_models_and_never_anthropic_or_openai():
         models = [model.strip() for model in default.split(",") if model.strip()]
         assert not any(model.startswith(("anthropic/", "openai/")) for model in models), name
         if name not in PAID_BY_CHOICE:
-            assert all(model.endswith(":free") for model in models), name
+            assert all(is_free(model) for model in models), name
     writer, solver = (Settings.model_fields[name].default for name in PAID_BY_CHOICE)
     assert writer != solver  # the blind solver must not be the writer
     assert Settings.model_fields["MIRA_FALLBACK_MODEL"].default == "openrouter/auto"
@@ -47,7 +49,7 @@ def test_free_models_come_first_then_the_cheap_auto_router(monkeypatch):
     _defaults(monkeypatch)
     chain = model_chain("")
     assert len(chain) == 3  # OpenRouter's limit for "models"
-    assert all(model.endswith(":free") for model in chain[:2])
+    assert chain[0].endswith(":free") and chain[1] == "openrouter/free"
     assert chain[-1] == "openrouter/auto"
 
     fields = routing_fields("")
@@ -69,7 +71,7 @@ def test_without_a_fallback_only_free_models_are_sent(monkeypatch):
     _defaults(monkeypatch)
     monkeypatch.setattr(settings, "MIRA_FALLBACK_MODEL", "")
     payload = json_mode_payload("", [{"role": "user", "content": "Hallo"}], max_tokens=10)
-    assert all(model.endswith(":free") for model in payload["models"])
+    assert all(is_free(model) for model in payload["models"])
     assert "plugins" not in payload
     assert payload["temperature"] == 0.1
     assert payload["reasoning"] == {"enabled": False}
@@ -284,3 +286,23 @@ async def test_an_exhausted_key_limit_is_said_plainly_and_not_retried(monkeypatc
         await calls.complete([], "k", model="", max_tokens=10)
     assert caught.value.account and caught.value.detail == calls.KEY_LIMIT
     assert attempts == [1]
+
+
+def test_the_free_router_counts_as_a_free_model(monkeypatch):
+    from app.services.mock_exam.calls import attempt_model
+
+    _defaults(monkeypatch)
+    # Never asked to reason: a free model with reasoning on thinks until max_tokens.
+    assert reasoning_chain("") == "openrouter/auto"
+    assert attempt_model("openrouter/free", 3, 3) == "openrouter/auto"  # last attempt on the fallback
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("used", "logged"), [("some/model:free", False), ("z-ai/glm-5.3-flash", True)])
+async def test_only_a_paid_model_is_logged_as_the_fallback(monkeypatch, used, logged):
+    _defaults(monkeypatch)
+    events = []
+    monkeypatch.setattr(openrouter.logger, "info", events.append)
+    client = _Client([_Reply(200, {"model": used, "choices": [{"message": {"content": "{}"}}]})])
+    await complete_json(client, model="", messages=[], api_key="k")
+    assert any("openrouter_fallback_model" in event for event in events) is logged

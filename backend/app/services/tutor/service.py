@@ -12,7 +12,7 @@ from typing import Any
 import httpx
 from loguru import logger
 
-from app.content.scenarios import CURATED_SCENARIOS
+from app.content.scenarios import CURATED_SCENARIOS, FREE_CONVERSATION_SCENARIO
 from app.core.config import settings
 from app.schemas.tutor import CorrectionItem, MiraTurnResponse
 from app.services.learner.identity import LearnerIdentity, language_name
@@ -69,7 +69,12 @@ class MiraPedagogicalService:
         """
         corrections = self.analyze_german_text(user_text, context=scenario)
         learner = learner or LearnerIdentity()
-        active_scenario = scenario_details or CURATED_SCENARIOS.get(scenario) or custom_scenario(scenario, sahil_level)
+        if scenario == FREE_CONVERSATION_SCENARIO["id"]:
+            active_scenario = FREE_CONVERSATION_SCENARIO
+        else:
+            active_scenario = (
+                scenario_details or CURATED_SCENARIOS.get(scenario) or custom_scenario(scenario, sahil_level)
+            )
 
         if openrouter_api_key or settings.LLM_PROVIDER == "ollama":
             try:

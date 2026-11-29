@@ -26,11 +26,12 @@ from app.services.mock_exam.pdf_layout import (
     para,
     safe,
 )
+from app.services.mock_exam.views import neutral_clip_title
 
 GAP = re.compile(r"\[(\d{1,2})\]")
 FORMALITY = {"informell": "persönlich (du)", "halbformell": "halbformell (Sie)", "formell": "formell (Sie)"}
 PLAYS = {1: "einmal", 2: "zweimal"}
-NOT_READY = "Dieser Teil ist noch nicht erstellt. Öffne den Modelltest in Sprechly, dann schreibt Mira ihn."
+NOT_READY = "Dieser Teil ist noch nicht erstellt. Öffne die Schriftliche Prüfung in Sprechly, dann schreibt Mira ihn."
 
 
 def points(value: float) -> str:
@@ -105,7 +106,7 @@ def _lesen_3(content: dict[str, Any]) -> list[Flowable]:
     story: list[Flowable] = [
         para("Situationen", "h3"),
         grid(rows, [12 * mm, CONTENT_WIDTH - 34 * mm, 22 * mm], header=True, extra=_blank_cells(len(rows), 2, 2)),
-        para("Für eine Situation ohne passende Anzeige schreiben Sie x.", "small"),
+        para("Wenn zu einer Situation keine Anzeige passt, schreiben Sie x.", "small"),
         CondPageBreak(60 * mm),
         para("Anzeigen", "h3"),
     ]
@@ -145,7 +146,7 @@ def _hoeren(view: MockSectionView) -> list[Flowable]:
     clips = content.get("clips", [])
     times = PLAYS.get(view.plays, f"{view.plays}-mal")
     story: list[Flowable] = [para(f"Sie hören jeden Text <b>{times}</b>. Die Audiodateien sind im Audio-Download "
-                                  "(ZIP) dieses Modelltests.", "small")]
+                                  "(ZIP) dieser Prüfung.", "small")]
     for clip in clips:
         name = clip_file_name(view.section, clip["index"], len(clips))
         statements = [s for s in content.get("statements", []) if s["clip"] == clip["index"]]
@@ -154,7 +155,9 @@ def _hoeren(view: MockSectionView) -> list[Flowable]:
         rows += [[para(str(s["number"]), "number"), para(safe(s["text"]), "cell"), "", ""] for s in statements]
         table = grid(rows, [12 * mm, CONTENT_WIDTH - 50 * mm, 19 * mm, 19 * mm], header=True,
                      extra=_blank_cells(len(rows), 2, 3))
-        title = f"{safe(clip['title'])} <font size=8.5 color='#5b6472'>· Audiodatei: {safe(name)}</font>"
+        # Always the neutral title here, even once scored: the real one is in the solutions with the transcript.
+        neutral = neutral_clip_title(clip["index"], len(clips))
+        title = f"{safe(neutral)} <font size=8.5 color='#5b6472'>· Audiodatei: {safe(name)}</font>"
         story += [KeepTogether([para(title, "h3"), table])]
     return story
 
@@ -172,13 +175,15 @@ def _schreiben(view: MockSectionView) -> list[Flowable]:
             para(safe(task["task"]), "body"),
             para(f"Form: {safe(FORMALITY.get(task['formality'], task['formality']))}", "small"),
             Spacer(1, 2 * mm),
-            para("Schreiben Sie etwas zu allen vier Punkten:", "cell_bold"),
+            para(f"{safe(content.get('leitpunkte_rule', 'Schreiben Sie etwas zu allen vier Punkten'))}:", "cell_bold"),
             *[bullet(safe(point)) for point in task["leitpunkte"]],
         ]
-    words = content.get("min_words")
+    words = content.get("min_words")  # None at B1: telc gives no word count
     choose = "Wählen Sie Aufgabe A oder B. " if len(tasks) > 1 else ""
+    target = f"Ziel: etwa {words} Wörter. " if words else ""
     story += [CondPageBreak(90 * mm), para("Ihr Text", "h3"),
-              para(f"{choose}Ziel: etwa {words} Wörter. Vergessen Sie Ort, Datum, Anrede und Gruß nicht.", "small"),
+              para(f"{choose}{target}Vergessen Sie {safe(content.get('frame', 'Ort, Datum, Anrede und Gruß'))} nicht.",
+                   "small"),
               Spacer(1, 4 * mm), WritingLines(24)]
     return story
 

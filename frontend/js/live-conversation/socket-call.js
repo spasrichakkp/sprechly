@@ -8,17 +8,17 @@ export const socketCall = {
   async connectLiveSocket(endpoint, scenario, generation) {
     if (endpoint === 'pipecat' || endpoint === 'livekit') clearTimeout(this.connectTimer);
     if (!this.capture) {
-      await this.audioContext.audioWorklet.addModule('/js/live-capture-worklet.js');
+      await this.captureContext.audioWorklet.addModule('/js/live-capture-worklet.js');
       if (generation !== this.generation) return;
       this.connectOutputChain();
-      this.capture = new AudioWorkletNode(this.audioContext, 'mira-capture');
+      this.capture = new AudioWorkletNode(this.captureContext, 'mira-capture');
       this.capture.port.onmessage = event => {
         if (generation === this.generation && this.active && (!this.muted || this.transport === 'pipecat' || this.transport === 'livekit')) this.captureFrame(event.data);
       };
-      this.micSource = this.audioContext.createMediaStreamSource(this.microphone);
+      this.micSource = this.captureContext.createMediaStreamSource(this.microphone);
       this.micSource.connect(this.capture);
       // Worklet output is silent; connecting it keeps capture running across browsers.
-      this.capture.connect(this.audioContext.destination);
+      this.capture.connect(this.captureContext.destination);
     }
     if (generation !== this.generation) return;
     const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/mira/live/${endpoint}`);
@@ -31,7 +31,7 @@ export const socketCall = {
     }, 12000);
     socket.onopen = () => {
       if (generation !== this.generation || socket !== this.socket) return;
-      const startMessage = { scenario, sample_rate: this.audioContext.sampleRate, pace: this.pace.value };
+      const startMessage = { scenario, sample_rate: this.captureContext.sampleRate, pace: this.pace.value };
       if (endpoint === 'pipecat' || endpoint === 'livekit') {
         const voiceSettings = this.app.speech.calculateTtsParams();
         startMessage.tts_voice = this.app.speech.neuralVoice;
@@ -42,6 +42,7 @@ export const socketCall = {
         startMessage.conversation_id = this.app.currentConversationId || undefined;
         startMessage.teaching_mode = this.app.correctionMode === 'guided_practice' ? 'teacher' : 'partner';
         startMessage.tafel_session_id = this.app.tafelSessionId || undefined;
+        startMessage.brick_goals = this.brickGoals || undefined;
         startMessage.resume_session = this.hasConnected || (
           Boolean(this.app.currentConversationId) && !this.livekitFallbackFreshConversation
         );
@@ -161,6 +162,11 @@ export const socketCall = {
           : 'Sprich einfach los. Du kannst Mira jederzeit unterbrechen.');
     this.microphone?.getAudioTracks().forEach(track => { track.enabled = !this.muted; });
     this.setStatus('listening', 'Mira hört zu');
+    if (this.opener) {
+      const opener = this.opener;
+      this.opener = null;
+      this.sendText(opener);
+    }
     if (!this.meterTimer) this.meterTimer = setInterval(() => this.measureOutput(), 40);
     if (this.transport === 'pipecat' || (this.transport === 'livekit' && !this.livekitRoom)) {
       this.lastPongAt = Date.now();

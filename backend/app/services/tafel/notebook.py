@@ -47,7 +47,8 @@ async def save_learner_correction(
     Writes the Tafel card, one notebook entry per fix (feeding Mira's learner
     context) and one "find and fix" review card per fix. A fix the learner
     already has is not duplicated: its notebook entry is reopened and its card
-    is due again today, because the mistake came back.
+    is due again today, because the mistake came back. A rewrite has no fixes,
+    so only its Tafel card is saved: it names no mistake to drill.
     """
     parsed = LiveCorrection.model_validate(correction)
     owner = await whiteboard_repo.item_owner(db, correction["id"])
@@ -64,6 +65,10 @@ async def save_learner_correction(
                 created_by="mira",
             )
         )
+
+    if not parsed.fixes:
+        await db.commit()
+        return
 
     categories = {fix.category.value for fix in parsed.fixes}
     mistakes = {

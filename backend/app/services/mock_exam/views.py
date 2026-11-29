@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.content.telc_written import GENERATION, LETTERS, item_numbers
+from app.content.telc_written import GENERATION, LETTERS, WRITING_FORM, item_numbers
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
 from app.schemas.mock_exam import (
@@ -31,11 +31,16 @@ def _lettered(values: list[str]) -> list[dict[str, str]]:
     return [{"letter": LETTERS[index], "text": value} for index, value in enumerate(values)]
 
 
+def neutral_clip_title(index: int, count: int) -> str:
+    """What a candidate sees instead of a clip's real title, which would give away what it is about."""
+    return "Gespräch" if count == 1 else f"Text {index + 1}"
+
+
 def _clips(content: HoerenContent, section: MockSection, include_transcript: bool) -> list[dict[str, Any]]:
     clips = []
     for index, clip in enumerate(content.clips):
-        # Before scoring a neutral title: the real one would give away what the text is about.
-        title = clip.title if include_transcript else ("Gespräch" if len(content.clips) == 1 else f"Text {index + 1}")
+        # The real title only with the transcript (after scoring, in the review and the solutions).
+        title = clip.title if include_transcript else neutral_clip_title(index, len(content.clips))
         entry: dict[str, Any] = {"index": index, "title": title}
         if include_transcript:
             entry["lines"] = [line.model_dump() for line in clip.lines]
@@ -91,6 +96,7 @@ def public_content(
     if isinstance(content, SchreibenContent):
         return {
             "min_words": GENERATION[level][MockSection.SCHREIBEN]["min_words"],
+            **WRITING_FORM[level],  # form (letter/email), leitpunkte_rule, frame
             "tasks": [
                 {"letter": TASK_LETTERS[i], **task.model_dump()} for i, task in enumerate(content.tasks)
             ],

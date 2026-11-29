@@ -1,5 +1,7 @@
 /* Modelltest: calls to /api/mira/mock-exam (create, prepare, autosave, submit, history). */
 
+import { SECTION_ORDER } from './model.js';
+
 const BASE = '/api/mira/mock-exam';
 
 export const api = {
@@ -25,6 +27,7 @@ export const api = {
   async loadHistory() {
     const result = await this.request(`/papers?level=${this.level}`);
     this.history = result.ok && Array.isArray(result.body) ? result.body : [];
+    this.historyError = result.ok ? '' : result.error;
     if (this.view === 'home') this.renderHistory();
   },
 
@@ -57,10 +60,17 @@ export const api = {
     return this.paper?.sections.find(section => section.section === sectionKey) || null;
   },
 
-  /* Keep the server's view of a Teil (content arrives with prepare). */
+  /* Keep the server's view of a Teil (content arrives with prepare). A Teil the learner
+     switched to in practice joins the paper, in telc order. */
   replaceSection(view) {
     if (!this.paper) return;
-    this.paper.sections = this.paper.sections.map(section => (section.section === view.section ? view : section));
+    if (this.sectionOf(view.section)) {
+      this.paper.sections = this.paper.sections.map(section => (section.section === view.section ? view : section));
+    } else if (this.paper.mode === 'practice' && this.paper.status === 'open') {
+      this.paper.sections = [...this.paper.sections, view]
+        .sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section));
+      this.answers[view.section] = { ...(view.answers || {}), ...(this.answers[view.section] || {}) };
+    }
   },
 
   /* Hand in Teile with their latest answers; returns the scored paper or null. */

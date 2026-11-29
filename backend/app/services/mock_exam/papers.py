@@ -1,7 +1,7 @@
 """Modelltest papers: create one, list them, and the view the browser gets.
 
-A full paper has all nine Teile and the telc time blocks; a practice paper has the
-Teile the learner chose. Every Teil gets its own theme, avoiding the learner's recent
+A full paper has all nine Teile and the telc time blocks; a practice paper starts with
+the Teile the learner chose and grows when they switch to another one. Every Teil gets its own theme, avoiding the learner's recent
 ones, so each paper is new even with a deterministic model temperature.
 Results (keys, explanations, transcripts) are revealed per Teil in practice and
 only once the whole paper is scored in a full simulation.
@@ -27,7 +27,8 @@ from app.content.telc_written import (
     plays_for,
     section_max_score,
 )
-from app.core.errors import InvalidInputError, NotFoundError
+from app.core.clock import utc_now
+from app.core.errors import ConflictError, InvalidInputError, NotFoundError
 from app.core.serialization import load_json
 from app.models.mira import ExamLevel
 from app.models.mock_exam import (
@@ -49,6 +50,7 @@ from app.schemas.mock_exam import (
 )
 from app.services.exam.history import stored_exam_level
 from app.services.mock_exam.calls import log_event
+from app.services.mock_exam.scoring import section_was_answered
 from app.services.mock_exam.views import item_results, public_content
 
 RECENT_THEMES = 20
@@ -171,14 +173,14 @@ def finish_if_complete(paper: MockExamPaper, rows: Sequence[MockExamSection], no
 async def owned_paper(db: AsyncSession, user_id: int, paper_id: str) -> tuple[MockExamPaper, list[MockExamSection]]:
     paper = await repo.get_paper(db, user_id, paper_id)
     if paper is None:
-        raise NotFoundError("Modelltest nicht gefunden.")
+        raise NotFoundError("Prüfung nicht gefunden.")
     return paper, list(await repo.sections_of(db, user_id, [paper.id]))
 
 
 async def create_paper(db: AsyncSession, user_id: int, data: MockPaperCreate) -> MockPaperView:
     """A new paper at the learner's level; the same id again returns the existing paper."""
     if await repo.paper_exists_for_other_user(db, user_id, data.id):
-        raise NotFoundError("Modelltest nicht gefunden.")
+        raise NotFoundError("Prüfung nicht gefunden.")
     existing = await repo.get_paper(db, user_id, data.id)
     if existing is not None:
         return paper_view(existing, await repo.sections_of(db, user_id, [existing.id]))
@@ -199,6 +201,26 @@ async def create_paper(db: AsyncSession, user_id: int, data: MockPaperCreate) ->
     db.add_all(rows)
     await db.commit()
     return paper_view(paper, rows)
+
+
+async def add_practice_section(db: AsyncSession, user_id: int, paper_id: str, section: MockSection) -> None:
+    """Every module is open in practice: a Teil the learner switches to joins the paper (telc order)."""
+    paper, rows = await owned_paper(db, user_id, paper_id)
+    await db.refresh(paper)  # it may have been handed in while this request waited
+    if any(row.section is section for row in rows):
+        return
+    if paper.status is MockExamStatus.SCORED:
+        raise ConflictError("Diese Prüfung ist schon abgegeben.")
+    used = [*(row.theme for row in rows), *await repo.recent_themes(db, user_id, RECENT_THEMES)]
+    added = MockExamSection(
+        paper_id=paper.id, user_id=user_id, section=section, position=0,
+        theme=pick_themes(paper.level, 1, used)[0],
+    )
+    db.add(added)
+    for position, row in enumerate(sorted([*rows, added], key=lambda row: SECTION_ORDER.index(row.section))):
+        row.position = position
+    paper.updated_at = utc_now()
+    await db.commit()
 
 
 async def list_papers(db: AsyncSession, user_id: int, level: ExamLevel | None, limit: int = 30) -> list[MockPaperSummary]:
@@ -222,6 +244,10 @@ async def list_papers(db: AsyncSession, user_id: int, level: ExamLevel | None, l
             total_score=paper.total_score if show else None,
             max_score=_max_score(paper, own),
             passed=paper.passed if show else None,
+            section_scores={
+                row.section: row.score for row in own
+                if show and row.score is not None and section_was_answered(row)
+            },
         ))
     return summaries
 

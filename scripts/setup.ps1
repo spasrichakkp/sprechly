@@ -2,6 +2,7 @@
 #   scripts\setup.cmd                 (double-click it in Explorer, or run it in PowerShell / cmd)
 #   scripts\setup.cmd -WithNode       (also Node.js LTS, only needed for the frontend tests)
 #   scripts\setup.cmd -NoPrompt       (no questions: for scripted installs)
+#   -NoStart                          (used by scripts\launch.ps1: no start question, no pause)
 #
 # Installs everything, with no administrator rights and nothing installed beforehand:
 #   1. uv (Astral's Python package manager) into %USERPROFILE%\.local\bin, if it is missing
@@ -18,7 +19,8 @@
 param(
   [string]$Python = '3.12',
   [switch]$WithNode,
-  [switch]$NoPrompt
+  [switch]$NoPrompt,
+  [switch]$NoStart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,6 +31,7 @@ $EnvPath = Join-Path $Root '.env'
 $UvHome = Join-Path $env:USERPROFILE '.local\bin'
 $Interactive = (-not $NoPrompt) -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
 $env:PYTHONUTF8 = '1'
+if (-not $env:UV_HTTP_TIMEOUT) { $env:UV_HTTP_TIMEOUT = '300' }
 
 # PowerShell 5.1 still offers TLS 1.0 first; GitHub and astral.sh need TLS 1.2.
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -202,6 +205,9 @@ Write-Step '4/6 Self-check'
 $env:LOGURU_LEVEL = 'WARNING'
 Push-Location (Join-Path $Root 'backend')
 try { Invoke-Checked $VenvPython @('-m', 'app.install_check') } finally { Pop-Location }
+# The one-click launcher runs the self-check again only when backend\requirements.txt changes.
+$requirementsHash = "$(& $VenvPython -c "import hashlib; print(hashlib.sha256(open('backend/requirements.txt', 'rb').read()).hexdigest())")".Trim()
+[System.IO.File]::WriteAllText((Join-Path $Root '.venv\.sprechly-requirements.sha256'), $requirementsHash)
 
 # 5. .env (UTF-8 without BOM) and the Deepgram key
 Write-Step '5/6 Settings (.env)'
@@ -269,7 +275,9 @@ if ($WithNode) {
 
 Write-Host ''
 Write-Host '=== Setup complete ===' -ForegroundColor Green
-Write-Host 'Start Sprechly:   scripts\start-mira.cmd   (then open http://127.0.0.1:8000)'
+if ($NoStart) { exit 0 }  # scripts\launch.ps1 starts Sprechly itself
+Write-Host 'Start Sprechly:   double-click Sprechly.cmd (installs what is missing, starts or restarts, opens the browser)'
+Write-Host '                  or scripts\start-mira.cmd   (then open http://127.0.0.1:8000)'
 Write-Host 'Accounts:         scripts\sprechly-admin.cmd --help'
 Write-Host 'Run setup again any time to update the packages.'
 if (Ask-YesNo 'Start Sprechly now? (stop it with Ctrl+C)' $true) {

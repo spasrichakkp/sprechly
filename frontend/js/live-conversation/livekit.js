@@ -14,6 +14,7 @@ export const livekitCall = {
       conversation_id: this.app.currentConversationId || undefined,
       teaching_mode: this.app.correctionMode === 'guided_practice' ? 'teacher' : 'partner',
       tafel_session_id: this.app.tafelSessionId || undefined,
+      brick_goals: this.brickGoals || undefined,
       resume_session: this.hasConnected || Boolean(this.app.currentConversationId),
       conversation_history: this.hasConnected ? this.getRecentConversationHistory() : [],
     };

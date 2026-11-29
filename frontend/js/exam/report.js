@@ -1,12 +1,10 @@
 /* Evaluating a round and rendering its scorecard (criteria, line by line, level skills). */
 import { escapeHTML } from '../shared/html.js';
+import { openFixPracticeDialog } from '../shared/fix-practice-dialog.js';
+import { taskFromReportSentence } from '../shared/practice-tasks.js';
 
 export const examReport = {
   async evaluateExam({ automatic = false, sourceReport = null } = {}) {
-    if (this.viewingSession && !sourceReport) {
-      if (!automatic) alert('Gespeicherte Gesprächsrunden sind hier schreibgeschützt. Starte eine neue Runde für eine aktuelle Auswertung.');
-      return;
-    }
     // Still in the call: end it like "Prüfung beenden" so the last sentence is saved first.
     if (this.isExamRunning) {
       this.finishPracticeSession();
@@ -72,7 +70,7 @@ export const examReport = {
 
       // Refresh history if drawer is open
       if (this.isHistoryOpen) {
-        this.loadAndRenderHistory(this.historyFilterTeil);
+        void this.loadAndRenderHistory();
       }
 
       // Verbal summary through neural speech synthesis and voice presence
@@ -140,10 +138,15 @@ export const examReport = {
     const nextSteps = report.next_session_plan || [];
     const comp = report.comparison_with_previous;
     const label = { correct: 'Das passt schon', acceptable_variation: 'Gültige Variante', needs_correction: 'Hier kannst du besser werden', unassessed: 'Erkannten Text prüfen' };
+    // Sentences to improve yourself: those Mira marked as wrong, with her better version.
+    const practice = [];
     const sentenceCards = lines.map((line, index) => {
       const verdict = limited && !line.improved_example ? 'unassessed' : line.verdict;
       const correction = corrections.find(c => c.original_text === line.spoken_text);
       const improved = line.improved_example || correction?.corrected_example;
+      const practiceIndex = verdict === 'needs_correction' && improved
+        ? practice.push(taskFromReportSentence({ spoken: line.spoken_text, improved, note: line.rubric_note, category: correction?.error_category })) - 1
+        : -1;
       return `<article class="review-sentence" aria-labelledby="review-sentence-${index}">
         <header><h4 id="review-sentence-${index}">Beitrag ${Number(line.turn_index)}</h4><span class="review-tag ${escapeHTML(verdict)}">${label[verdict] || label.unassessed}</span></header>
         <div class="review-sentence-pair">
@@ -155,6 +158,7 @@ export const examReport = {
         </div>
         <div class="review-reason"><strong>${limited ? 'Hinweis' : 'Darauf kommt es an'}</strong><p>${escapeHTML(line.rubric_note)}</p></div>
         <div class="review-actions">
+          ${practiceIndex >= 0 ? `<button class="btn-exam-action btn-exam-primary" type="button" data-practice-sentence="${practiceIndex}">✍️ Selbst verbessern</button>` : ''}
           ${improved ? `<button class="btn-exam-action btn-exam-secondary" type="button" data-listen-line="${index}">▶ Formulierung anhören</button><button class="btn-exam-action btn-exam-secondary" type="button" data-board-line="${index}">An der Tafel verstehen</button>` : ''}
           <button class="btn-exam-action btn-exam-secondary" type="button" data-review-transcript="${Number(line.turn_index)}">Das habe ich anders gesagt</button>
         </div>
@@ -177,7 +181,7 @@ export const examReport = {
         <div class="review-layout">
           <main class="review-main">
             <section class="review-section" aria-labelledby="review-sentences-title">
-              <div class="review-section-heading"><div><p class="review-eyebrow">01 · VERSTEHEN & VERBESSERN</p><h3 id="review-sentences-title">Deine Sätze, Schritt für Schritt</h3></div><span class="review-muted">${lines.length} Beiträge</span></div>
+              <div class="review-section-heading"><div><p class="review-eyebrow">01 · VERSTEHEN & VERBESSERN</p><h3 id="review-sentences-title">Deine Sätze, Schritt für Schritt</h3></div><span class="review-muted">${lines.length} Beiträge</span>${practice.length > 1 ? `<button class="btn-exam-action btn-exam-secondary" type="button" data-practice-sentence="0">✍️ Alle ${practice.length} selbst verbessern</button>` : ''}</div>
               <p class="review-muted">Vergleiche deinen erkannten Satz mit Miras Vorschlag. Ist der Text falsch erkannt, passe zuerst das Transkript an.</p>
               <div class="review-sentences">${sentenceCards || '<p>Noch keine einzelnen Sätze ausgewertet.</p>'}</div>
             </section>
@@ -203,7 +207,7 @@ export const examReport = {
         ${(report.recommended_redemittel || []).length ? `<section class="review-section"><h3>Hilfreiche Formulierungen für diesen Teil</h3><ul class="review-phrases">${report.recommended_redemittel.map(r => `<li>${escapeHTML(r)}</li>`).join('')}</ul></section>` : ''}
         ${report.delivery_observations ? `<details class="review-section review-details"><summary>Sprechgewohnheiten im Transkript</summary><p>${Number(report.delivery_observations.filler_count || 0)} Füllwörter erkannt. ${escapeHTML((report.delivery_observations.english_code_switches || []).join(', '))}</p><p class="review-muted">${escapeHTML(report.delivery_observations.evidence_note || '')}</p></details>` : ''}
         ${report.overall_report ? `<details class="review-section review-details"><summary>Dein bisheriger Übungsstand</summary><p>${escapeHTML(report.overall_report.level_label)}</p><p class="review-muted">${Number(report.overall_report.attempts_count)} verlässlich analysierte Runden · Ø ${Number(report.overall_report.average_percentage)}% · Fokus: ${(report.overall_report.focus_areas || []).map(escapeHTML).join(', ')}</p></details>` : ''}
-        <footer class="review-footer"><button class="btn-exam-action btn-exam-secondary" id="btn-scorecard-view-history" type="button">Übungsverlauf & alle Teile ansehen</button><p class="review-muted">KI-gestütztes Übungsfeedback · keine offizielle telc-Prüfung oder CEFR-Zertifizierung</p></footer>
+<footer class="review-footer"><button class="btn-exam-action btn-exam-secondary" id="btn-scorecard-view-history" type="button">Verlauf mit allen Gesprächen ansehen</button><p class="review-muted">KI-gestütztes Übungsfeedback · keine offizielle telc-Prüfung oder CEFR-Zertifizierung</p></footer>
       </div>`;
     document.getElementById('btn-close-scorecard')?.addEventListener('click', () => {
       this.scorecardContainer.style.display = 'none';
@@ -222,6 +226,19 @@ export const examReport = {
       });
     });
 
+    this.scorecardContainer.querySelectorAll('[data-practice-sentence]').forEach(button => {
+      button.addEventListener('click', () => {
+        const single = button.closest('.review-sentence');
+        const startIndex = Number(button.dataset.practiceSentence);
+        openFixPracticeDialog(single ? [practice[startIndex]] : practice, {
+          title: single ? 'Verbessere deinen Satz' : 'Verbessere deine Sätze',
+          startIndex: single ? 0 : startIndex,
+          speak: text => this.app.speech.speakGerman(text),
+          canDictate: () => !this.isExamRunning && !this.app.live?.active
+        });
+      });
+    });
+
     this.scorecardContainer.querySelectorAll('[data-show-exam-correction]').forEach(button => {
       button.addEventListener('click', () => {
         const correction = this.currentReport?.corrections?.[Number(button.dataset.showExamCorrection)];
@@ -231,7 +248,7 @@ export const examReport = {
           corrected_text: correction.corrected_example,
           explanation: correction.explanation,
           category: correction.error_category,
-          source: `Prüfungstraining · Teil ${this.currentReport.teil}`
+          source: `Mündliche Prüfung · Teil ${this.currentReport.teil}`
         });
       });
     });
@@ -252,13 +269,13 @@ export const examReport = {
         const line = lines[Number(button.dataset.boardLine)];
         this.app.showCorrectionOnTafel({ original_text: line.spoken_text,
           corrected_text: line.improved_example || corrections.find(c => c.original_text === line.spoken_text)?.corrected_example,
-          explanation: line.rubric_note, source: `Prüfungstraining · Teil ${report.teil}` });
+          explanation: line.rubric_note, source: `Mündliche Prüfung · Teil ${report.teil}` });
       });
     });
     this.scorecardContainer.querySelectorAll('[data-review-transcript]').forEach(button => {
       button.addEventListener('click', () => {
         const index = this.activeTranscript.findIndex(t => Number(t.turn_index) === Number(button.dataset.reviewTranscript));
-        if (index < 0 || this.viewingSession || (report.attempt_id && this.currentSession?.reportId !== report.attempt_id)) {
+        if (index < 0 || this.isHistoryOpen || (report.attempt_id && this.currentSession?.reportId !== report.attempt_id)) {
           button.textContent = 'Öffne die zugehörige Runde im Verlauf';
           return;
         }
