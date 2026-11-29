@@ -7,12 +7,14 @@ from app.schemas.tafel import LiveCorrection
 from app.services.tafel.checks import split_for_correction
 
 
-def _fake_analyzer(monkeypatch, wrong_word: str = "gehen") -> list[str]:
+def _fake_analyzer(monkeypatch, wrong_word: str = "gehen", options: list[dict] | None = None) -> list[str]:
     """Correct `wrong_word` → 'gehe' wherever it occurs; record every analysed text."""
     analysed: list[str] = []
 
-    async def fake_analyze(text: str, api_key: str | None = None) -> LiveCorrection | None:
+    async def fake_analyze(text: str, api_key: str | None = None, **given) -> LiveCorrection | None:
         analysed.append(text)
+        if options is not None:
+            options.append(given)
         if wrong_word not in text:
             return None
         return LiveCorrection(
@@ -74,7 +76,7 @@ async def test_typed_sentence_is_checked_and_saved_for_the_tafel(client, db_sess
 async def test_tafel_checks_run_on_the_learners_own_openrouter_key(client, monkeypatch, learner_openrouter_key):
     keys: list[str | None] = []
 
-    async def fake_analyze(text: str, api_key: str | None = None) -> LiveCorrection | None:
+    async def fake_analyze(text: str, api_key: str | None = None, **given) -> LiveCorrection | None:
         keys.append(api_key)
         return None
 
@@ -112,13 +114,37 @@ async def test_finished_b1_round_puts_each_turns_mistakes_on_the_tafel_once(clie
 
 
 @pytest.mark.asyncio
+async def test_typed_and_round_checks_use_the_level_practised(client, monkeypatch):
+    options: list[dict] = []
+    _fake_analyzer(monkeypatch, options=options)
+    await client.put(
+        "/api/mira/exam/sessions/b1-level-round",
+        json={"teil": 2, "level": "B1", "revision": 1, "status": "ended", "turns": []},
+    )
+    assert (await client.post("/api/mira/character", json={"exam_level": "B2"})).status_code == 200
+
+    await client.post("/api/mira/tafel/check", json={"text": "Ich gehen heute ins Kino."})
+    for round_id in ("b1-level-round", "b1-not-saved-yet"):
+        await client.post(
+            f"/api/mira/exam/sessions/{round_id}/tafel-corrections",
+            json={"teil": 2, "turns": [{"turn_index": 2, "content": "Ich gehen jeden Tag zur Arbeit."}]},
+        )
+
+    assert [(given["level"], given["spoken"]) for given in options] == [
+        ("B2", False),  # typed, at the current level
+        ("B1", True),  # the level the saved round was practised at
+        ("B2", True),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_no_database_transaction_is_held_while_the_model_runs(db_session, monkeypatch):
     from app.repositories.learners import get_or_create_learner
     from app.services.tafel.checks import check_learner_sentences
 
     open_during_analysis = []
 
-    async def fake_analyze(text, api_key=None):
+    async def fake_analyze(text, api_key=None, **given):
         open_during_analysis.append(db_session.in_transaction())
         return None
 

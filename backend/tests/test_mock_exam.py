@@ -343,6 +343,8 @@ async def test_full_paper_generates_hides_keys_and_reveals_only_when_finished(cl
     assert len(lesen_2["results"]) == 5 and lesen_2["score"] in (0.0, 5.0)
     assert final["total_score"] == lesen_2["score"]  # nothing else was opened
     assert final["passed"] is False
+    [summary] = (await client.get("/api/mira/mock-exam/papers")).json()
+    assert summary["section_scores"] == {"lesen_2": lesen_2["score"]}  # only the answered Teil counts as practised
 
 
 @pytest.mark.asyncio
@@ -371,6 +373,51 @@ async def test_practice_teil_is_revealed_at_once_with_explanations(client, fake_
 
     history = (await client.get("/api/mira/mock-exam/papers?level=B1")).json()
     assert history[0]["id"] == "p-sb2" and history[0]["total_score"] == 15
+
+
+@pytest.mark.asyncio
+async def test_practice_opens_every_module_and_evaluates_only_what_was_worked_on(client, fake_model, learner_openrouter_key):
+    base = "/api/mira/mock-exam/papers/p-open"
+    await client.post("/api/mira/mock-exam/papers", json={"id": "p-open", "mode": "practice", "sections": ["hoeren_1"]})
+    for section in ("hoeren_1", "lesen_2", "sprachbausteine_1"):  # switching modules writes the Teil
+        res = await client.post(f"{base}/sections/{section}/prepare")
+        assert res.status_code == 200 and res.json()["status"] == "ready"
+    paper = (await client.get(base)).json()
+    assert [s["section"] for s in paper["sections"]] == ["lesen_2", "sprachbausteine_1", "hoeren_1"]  # telc order
+    assert paper["max_score"] == 25 + 15 + 25
+
+    await client.put(f"{base}/sections/lesen_2/answers", json={"revision": 1, "answers": {"6": "a"}})
+    done = (await client.post(f"{base}/submit", json={
+        "sections": ["hoeren_1"], "answers": {"hoeren_1": {"revision": 1, "answers": {"41": "r"}}},
+    })).json()
+    # Lesen 2 has an answer but was not handed in: it stays open. The Teil only looked at is gone.
+    assert [(s["section"], s["status"]) for s in done["sections"]] == [("lesen_2", "ready"), ("hoeren_1", "scored")]
+    assert done["status"] == "open"
+    final = (await client.post(f"{base}/submit", json={"sections": ["lesen_2"]})).json()
+    assert final["status"] == "scored" and final["max_score"] == 50
+
+    late = await client.post(f"{base}/sections/lesen_1/prepare")
+    assert late.status_code == 409
+    assert len((await client.get(base)).json()["sections"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_practice_teil_handed_in_while_it_was_written_is_not_stored(client, monkeypatch, fake_model, learner_openrouter_key):
+    base = "/api/mira/mock-exam/papers/p-late"
+    await client.post("/api/mira/mock-exam/papers", json={"id": "p-late", "mode": "practice", "sections": ["lesen_1"]})
+    await client.post(f"{base}/sections/lesen_1/prepare")
+    generate = sections.generate_section
+
+    async def hand_in_meanwhile(*args, **kwargs):
+        written = await generate(*args, **kwargs)
+        res = await client.post(f"{base}/submit", json={"sections": ["lesen_1"]})
+        assert res.status_code == 200 and res.json()["status"] == "scored"
+        return written
+
+    monkeypatch.setattr(sections, "generate_section", hand_in_meanwhile)
+    res = await client.post(f"{base}/sections/lesen_2/prepare")
+    assert res.status_code == 409
+    assert [s["section"] for s in (await client.get(base)).json()["sections"]] == ["lesen_1"]
 
 
 @pytest.mark.asyncio
@@ -413,6 +460,56 @@ async def test_format_mismatch_is_sent_back_with_the_problem(client, monkeypatch
     await client.post("/api/mira/mock-exam/papers", json={"id": "p-retry", "mode": "practice", "sections": ["lesen_1"]})
     res = await client.post("/api/mira/mock-exam/papers/p-retry/sections/lesen_1/prepare")
     assert res.status_code == 200 and len(res.json()["content"]["headlines"]) == 10
+
+
+@pytest.mark.asyncio
+async def test_a_usable_teil_is_taken_after_one_rewrite_instead_of_an_error(
+    client, monkeypatch, fake_model, learner_openrouter_key
+):
+    """The writer repeats a short text however often it is asked; the learner got "Noch einmal" each time."""
+    await client.post("/api/mira/character", json={"exam_level": "B2"})
+    short = json.loads(json.dumps(VALID[MockSection.LESEN_1]))
+    for text in short["texts"]:
+        text["text"] = words(140)  # B2 asks for 180–260: too short for a first try, still usable
+    monkeypatch.setitem(VALID, MockSection.LESEN_1, short)
+    await client.post("/api/mira/mock-exam/papers", json={"id": "p-short", "mode": "practice", "sections": ["lesen_1"]})
+    res = await client.post("/api/mira/mock-exam/papers/p-short/sections/lesen_1/prepare")
+    assert res.status_code == 200 and res.json()["status"] == "ready"
+    assert fake_model.calls == ["generate:lesen_1", "generate:lesen_1", "solve"]
+
+
+@pytest.mark.asyncio
+async def test_the_second_fresh_teil_is_written_without_the_b2_traps(
+    client, monkeypatch, fake_model, learner_openrouter_key
+):
+    await client.post("/api/mira/character", json={"exam_level": "B2"})
+    long_enough = json.loads(json.dumps(VALID[MockSection.LESEN_1]))
+    for text in long_enough["texts"]:
+        text["text"] = words(200)
+    monkeypatch.setitem(VALID, MockSection.LESEN_1, long_enough)
+    prompts = []
+    original = fake_model.__call__
+
+    async def spy(client_, *, model, messages, api_key, max_tokens=None, **options):
+        if "highly proficient candidate" not in messages[0]["content"]:
+            prompts.append(messages[0]["content"])
+        return await original(client_, model=model, messages=messages, api_key=api_key, max_tokens=max_tokens, **options)
+
+    monkeypatch.setattr(calls, "complete_json", spy)
+    fake_model.solver_overrides = [{}, {}]  # the first Teil and its repair stay doubtful
+    await client.post("/api/mira/mock-exam/papers", json={"id": "p-plain", "mode": "practice", "sections": ["lesen_1"]})
+    res = await client.post("/api/mira/mock-exam/papers/p-plain/sections/lesen_1/prepare")
+    assert res.status_code == 200
+    assert ["Near misses" in prompt for prompt in prompts] == [True, True, False]
+
+
+@pytest.mark.asyncio
+async def test_a_solver_reply_without_the_answers_wrapper_is_read(client, fake_model, learner_openrouter_key):
+    fake_model.solver_raw = [json.dumps({"41": ["a"]})]  # read, found doubtful, repaired: not "unreadable"
+    await client.post("/api/mira/mock-exam/papers", json={"id": "p-bare", "mode": "practice", "sections": ["hoeren_1"]})
+    res = await client.post("/api/mira/mock-exam/papers/p-bare/sections/hoeren_1/prepare")
+    assert res.status_code == 200
+    assert fake_model.calls == ["generate:hoeren_1", "solve", "generate:hoeren_1", "solve"]
 
 
 @pytest.mark.asyncio

@@ -31,7 +31,7 @@ from app.services.mock_exam.views import neutral_clip_title
 GAP = re.compile(r"\[(\d{1,2})\]")
 FORMALITY = {"informell": "persönlich (du)", "halbformell": "halbformell (Sie)", "formell": "formell (Sie)"}
 PLAYS = {1: "einmal", 2: "zweimal"}
-NOT_READY = "Dieser Teil ist noch nicht erstellt. Öffne den Modelltest in Sprechly, dann schreibt Mira ihn."
+NOT_READY = "Dieser Teil ist noch nicht erstellt. Öffne die Schriftliche Prüfung in Sprechly, dann schreibt Mira ihn."
 
 
 def points(value: float) -> str:
@@ -146,7 +146,7 @@ def _hoeren(view: MockSectionView) -> list[Flowable]:
     clips = content.get("clips", [])
     times = PLAYS.get(view.plays, f"{view.plays}-mal")
     story: list[Flowable] = [para(f"Sie hören jeden Text <b>{times}</b>. Die Audiodateien sind im Audio-Download "
-                                  "(ZIP) dieses Modelltests.", "small")]
+                                  "(ZIP) dieser Prüfung.", "small")]
     for clip in clips:
         name = clip_file_name(view.section, clip["index"], len(clips))
         statements = [s for s in content.get("statements", []) if s["clip"] == clip["index"]]

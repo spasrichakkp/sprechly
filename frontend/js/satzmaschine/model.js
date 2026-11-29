@@ -234,6 +234,24 @@ export function progressOf(reading) {
   return counts;
 }
 
+/* Words in a text, counted like the input box counts them. */
+export function countWords(text) {
+  return (String(text || '').match(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu) || []).length;
+}
+
+/* Words still waiting for a model call: pending sentences that are not cached (a repeated
+   sentence counts once, it is sent once). */
+export function newWordCount(reading) {
+  const seen = new Set();
+  let words = 0;
+  for (const sentence of reading?.sentences || []) {
+    if (sentence.status !== 'pending' || sentence.cached || seen.has(sentence.text)) continue;
+    seen.add(sentence.text);
+    words += countWords(sentence.text);
+  }
+  return words;
+}
+
 /* Sentences prepared later join the text as a new paragraph with fresh ids. */
 export function appendSentences(paragraph, added) {
   const sentences = paragraph?.sentences || [];

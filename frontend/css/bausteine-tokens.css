@@ -1,0 +1,127 @@
+/* Bausteine design tokens, generated from the design system's tokens.json (version 1).
+   Scoped to the Bausteine tab so its names (--ink, --line …) stay inside it. The app's
+   theme rules apply: dark is the base, light follows the system unless the learner chose. */
+
+#pane-bausteine {
+  --font-display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-brick: 3px;
+  --radius-field: 8px;
+  --radius-card: 14px;
+  --radius-round: 999px;
+  --brick-min-height: 44px;
+  --brick-stud-width: 14px;
+  --brick-stud-height: 5px;
+  --brick-coupling-depth: 10px;
+  --brick-coupling-height: 18px;
+  --plate: #151418;
+  --plate-raised: #201e24;
+  --plate-field: #2a2830;
+  --ink: #f2eee6;
+  --ink-muted: #b2ab9f;
+  --line: #38353e;
+  --line-strong: #857d8d;
+  --focus: var(--ink);
+  --edge: rgba(0,0,0,0.55);
+  --depth: rgba(0,0,0,0.6);
+  --verb: #c93a2f;
+  --on-verb: #ffffff;
+  --verb-soft: #3e2220;
+  --verb-ink: #ff8f84;
+  --nomen: #2b6fc4;
+  --on-nomen: #ffffff;
+  --nomen-soft: #1d2c42;
+  --nomen-ink: #8fbaf2;
+  --konnektor: #f3c331;
+  --on-konnektor: #1e1a15;
+  --konnektor-soft: #3b321a;
+  --konnektor-ink: #f6d36b;
+  --angabe: #78c257;
+  --on-angabe: #1e1a15;
+  --angabe-soft: #22331b;
+  --angabe-ink: #a3dc85;
+  --redemittel: #e9e4da;
+  --on-redemittel: #1e1a15;
+  --redemittel-soft: #34313b;
+  --redemittel-ink: #e9e4da;
+  --shadow-card: 0 1px 2px rgba(0,0,0,0.5);
+  --shadow-lift: 0 10px 18px rgba(0,0,0,0.6);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) #pane-bausteine {
+    --plate: #f3efe6;
+    --plate-raised: #ffffff;
+    --plate-field: #e7e1d3;
+    --ink: #1e1a15;
+    --ink-muted: #5c5448;
+    --line: #d9d1c1;
+    --line-strong: #857b6c;
+    --focus: var(--ink);
+    --edge: rgba(30,26,21,0.5);
+    --depth: rgba(30,26,21,0.28);
+    --verb: #c0281d;
+    --on-verb: #ffffff;
+    --verb-soft: #f9dfdb;
+    --verb-ink: #a8231a;
+    --nomen: #1d5fae;
+    --on-nomen: #ffffff;
+    --nomen-soft: #dce7f6;
+    --nomen-ink: #1a5398;
+    --konnektor: #f3c331;
+    --on-konnektor: #1e1a15;
+    --konnektor-soft: #fcf0c6;
+    --konnektor-ink: #765600;
+    --angabe: #78c257;
+    --on-angabe: #1e1a15;
+    --angabe-soft: #e1f1d6;
+    --angabe-ink: #2d6a17;
+    --redemittel: #2b2831;
+    --on-redemittel: #ffffff;
+    --redemittel-soft: #e5e2ea;
+    --redemittel-ink: #2b2831;
+    --shadow-card: 0 1px 2px rgba(30,26,21,0.06), 0 6px 20px rgba(30,26,21,0.07);
+    --shadow-lift: 0 10px 18px rgba(30,26,21,0.18);
+  }
+}
+
+:root[data-theme="light"] #pane-bausteine {
+  --plate: #f3efe6;
+  --plate-raised: #ffffff;
+  --plate-field: #e7e1d3;
+  --ink: #1e1a15;
+  --ink-muted: #5c5448;
+  --line: #d9d1c1;
+  --line-strong: #857b6c;
+  --focus: var(--ink);
+  --edge: rgba(30,26,21,0.5);
+  --depth: rgba(30,26,21,0.28);
+  --verb: #c0281d;
+  --on-verb: #ffffff;
+  --verb-soft: #f9dfdb;
+  --verb-ink: #a8231a;
+  --nomen: #1d5fae;
+  --on-nomen: #ffffff;
+  --nomen-soft: #dce7f6;
+  --nomen-ink: #1a5398;
+  --konnektor: #f3c331;
+  --on-konnektor: #1e1a15;
+  --konnektor-soft: #fcf0c6;
+  --konnektor-ink: #765600;
+  --angabe: #78c257;
+  --on-angabe: #1e1a15;
+  --angabe-soft: #e1f1d6;
+  --angabe-ink: #2d6a17;
+  --redemittel: #2b2831;
+  --on-redemittel: #ffffff;
+  --redemittel-soft: #e5e2ea;
+  --redemittel-ink: #2b2831;
+  --shadow-card: 0 1px 2px rgba(30,26,21,0.06), 0 6px 20px rgba(30,26,21,0.07);
+  --shadow-lift: 0 10px 18px rgba(30,26,21,0.18);
+}

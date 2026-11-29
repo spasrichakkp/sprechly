@@ -1,5 +1,7 @@
 """Einfach Reden threads (typed and live): titles, summaries, transcript saves, history."""
 
+import re
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
@@ -13,6 +15,20 @@ __all__ = ["MIRA_SOURCES", "PLACEHOLDER_TITLES"]
 
 # Titles given before the learner has said anything; replaced by their first sentence.
 PLACEHOLDER_TITLES = frozenset({"Gespräch mit Mira", "Gespräch mit Mira (LiveKit)"})
+
+# Replies saved before corrections became written ones repeat one spoken template. A model
+# that sees it in its context copies it whatever its instructions say.
+_FEEDBACK_TEMPLATE = re.compile(r"\bDu könntest sagen\b", re.IGNORECASE)
+_SENTENCE_BREAK = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][“\"]))\s+")
+
+
+def without_feedback_template(reply: str) -> str:
+    """A saved reply as the model should see it again: a templated correction keeps only
+    its closing question ("" when it has none). The stored transcript is never changed."""
+    if not _FEEDBACK_TEMPLATE.search(reply):
+        return reply
+    closing = _SENTENCE_BREAK.split(reply.strip())[-1]
+    return closing if closing.endswith("?") else ""
 
 
 def conversation_title(text: str, fallback: str = "Gespräch mit Mira") -> str:
@@ -87,8 +103,12 @@ async def get_recent_thread_history(
 ) -> list[dict[str, str]]:
     """Load a thread's latest turns in chronological order for a model prompt."""
     rows = await threads.recent_turns(db, user_id, conversation_id, limit)
-    return [
-        {"role": role if role in {"user", "assistant"} else "assistant", "content": content}
+    history = [
+        {
+            "role": role if role in {"user", "assistant"} else "assistant",
+            "content": content if role == "user" else without_feedback_template(content),
+        }
         for role, content in reversed(rows)
-        if isinstance(content, str) and content.strip()
+        if isinstance(content, str)
     ]
+    return [turn for turn in history if turn["content"].strip()]

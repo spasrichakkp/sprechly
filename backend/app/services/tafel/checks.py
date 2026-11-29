@@ -8,8 +8,10 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.mira import ExamLevel
 from app.repositories import whiteboard as whiteboard_repo
 from app.schemas.tafel import LiveCorrection
+from app.services.exam.history import stored_exam_level
 from app.services.learner.api_keys import learner_openrouter_key
 from app.services.tafel.analysis import (
     MAX_SENTENCE_CHARS,
@@ -48,14 +50,17 @@ async def check_learner_sentences(
     user_id: int,
     scenario_id: str,
     sentences: list[tuple[str, str, dict[str, Any]]],
+    spoken: bool = False,
+    level: ExamLevel | None = None,
     concurrency: int = 4,
 ) -> list[dict[str, Any]]:
-    """Check learner sentences for the Tafel and save every correction found.
+    """Check learner sentences for the Tafel and save every card (correction or rewrite).
 
-    ``sentences`` holds ``(correction_id, text, extra payload fields)``. A sentence
-    whose Tafel card already exists is returned from the database instead of being
-    analysed again, so a retried request costs nothing. Results keep input order;
-    correct sentences are left out.
+    ``sentences`` holds ``(correction_id, text, extra payload fields)``; ``level``
+    is the level they were practised at (default: the learner's current one). A
+    sentence whose Tafel card already exists is returned from the database instead
+    of being analysed again, so a retried request costs nothing. Results keep input
+    order; sentences with nothing to show are left out.
     """
     ids = [correction_id for correction_id, _, _ in sentences]
     stored = {
@@ -68,6 +73,8 @@ async def check_learner_sentences(
         if correction_id not in stored and should_check_learner_turn(text)
     ]
     api_key = await learner_openrouter_key(db, user_id) if pending else None
+    if pending and level is None:
+        level = await stored_exam_level(db, user_id)
     # Never hold a transaction open across the model calls: SQLite cannot upgrade a
     # stale read to a write once /turn has committed meanwhile ("database is locked").
     await db.commit()
@@ -75,7 +82,7 @@ async def check_learner_sentences(
 
     async def analyse(text: str) -> LiveCorrection | None:
         async with limit:
-            return await analyze_learner_turn(text, api_key)
+            return await analyze_learner_turn(text, api_key, level=level or "B1", spoken=spoken)
 
     found = await asyncio.gather(*(analyse(text) for _, text, _ in pending))
     results = dict(stored)

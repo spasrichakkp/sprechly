@@ -44,6 +44,7 @@ class TafelSessionSummary(BaseModel):
     kinds: list[Literal["einfach_reden", "b1"]]
     correction_count: int
     fix_count: int
+    rewrite_count: int
     item_count: int
     correction_ids: list[str]
 

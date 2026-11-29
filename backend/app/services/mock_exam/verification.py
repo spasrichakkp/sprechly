@@ -49,8 +49,11 @@ async def solve(section: MockSection, level: ExamLevel, content: BaseModel, api_
             messages, api_key, model=model, max_tokens=SOLVER_MAX_TOKENS, reasoning=True,
             exclude=family_patterns(settings.MIRA_MOCK_EXAM_MODEL),
         )
+        data = parse_json_object(reply) or {}
+        if data and all(str(key).isdigit() for key in data):
+            data = {"answers": data}  # some replies leave out the wrapper
         try:
-            answers = SolverReply.model_validate(parse_json_object(reply) or {}).answers
+            answers = SolverReply.model_validate(data).answers
         except ValidationError:
             log_event("mock_exam_solver_unreadable", section=section.value, attempt=attempt, reply=reply[:200])
             continue

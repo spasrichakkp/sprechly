@@ -2,9 +2,11 @@
  * Modelltest: the written telc exam (Leseverstehen, Sprachbausteine, Hörverstehen,
  * Schriftlicher Ausdruck) with new tasks every time, at the learner's level (B1/B2).
  *
- * A full paper follows telc's time blocks (90 min Lesen + Sprachbausteine, Hören,
- * 30 min Schreiben) and is scored out of 225 (pass 135). Practice papers train one Teil
- * without a clock. Before a paper starts, the server writes every Teil (POST
+ * Every module is open: the learner switches between all Teile at any time. A full paper
+ * has one clock (telc's 90 min Lesen + Sprachbausteine, Hören and 30 min Schreiben added
+ * up), is handed in once and scored out of 225 (pass 135). A practice paper starts with
+ * one Teil, without a clock, and grows with each Teil the learner switches to; only the
+ * answered ones are evaluated. Before a full paper starts, the server writes every Teil (POST
  * /api/mira/mock-exam/papers/{id}/sections/{teil}/prepare, four at a time, each checked
  * by a blind solver) and the Hören audio is loaded, so no Teil keeps the learner waiting;
  * keeps the keys and Hören transcripts until it is scored, autosaves answers with a
@@ -52,12 +54,15 @@ export class MiraMockExam {
     this.downloadNote = ''; // why the last download failed, or that it takes a while
     this.errors = {}; // Teil → message of a failed prepare
     this.history = [];
-    this.blockStarts = {}; // block id → ms when it started (full paper)
+    this.historyError = ''; // why the saved papers could not be loaded
+    this.homeView = 'practice'; // start page: practice | history
+    this.historyFilter = 'all'; // all | full | practice
+    this.startedAt = null; // ms when the clock of a full paper started
     this.deadline = null;
     this.clockTimer = null;
     this.expiring = false;
     this.submitting = false;
-    this.audio = { player: null, playing: null, urls: {}, plays: {}, loaded: new Set() };
+    this.audio = { player: null, playing: null, urls: {}, plays: {}, loaded: new Set(), pending: new Map() };
     this.opened = false;
     this.ready = false;
   }
@@ -94,6 +99,8 @@ export class MiraMockExam {
     this.root.addEventListener('click', event => this.handleClick(event));
     this.root.addEventListener('change', event => this.handleChange(event));
     this.root.addEventListener('input', event => this.handleInput(event));
+    // Headphones plugged in or out: the Hören speaker picker follows.
+    this.win.navigator?.mediaDevices?.addEventListener?.('devicechange', () => void this.refreshSpeaker());
   }
 
   handleClick(event) {
@@ -105,10 +112,13 @@ export class MiraMockExam {
       'start-practice': () => this.startPaper('practice', [section]),
       'open-paper': () => this.openPaper(paper),
       home: () => this.goHome(),
+      'home-view': () => this.showHomeView(value),
+      'history-filter': () => this.filterHistory(value),
       teil: () => this.openSection(section),
       answer: () => this.chooseAnswer(this.current, number, value),
       task: () => this.chooseTask(task),
       play: () => this.playClip(this.current, Number(clip)),
+      'play-part': () => this.playPart(this.current),
       stop: () => this.stopClip(),
       submit: () => this.submitCurrent(),
       retry: () => this.openSection(this.current, { retry: true }),
@@ -130,6 +140,7 @@ export class MiraMockExam {
   handleChange(event) {
     const select = event.target;
     if (select.matches?.('select[data-number]')) this.chooseAnswer(this.current, select.dataset.number, select.value);
+    if (select.matches?.('select[data-action="speaker"]')) void this.chooseHoerenSpeaker(select.value);
     if (select.matches?.('[data-action="only-wrong"]')) {
       this.onlyWrong = select.checked;
       this.root.querySelector('.mx-result-list')?.classList.toggle('is-only-wrong', this.onlyWrong);
@@ -160,7 +171,7 @@ export class MiraMockExam {
     if (!this.paper || this.paper.status !== 'open') return this.clearDraft();
     try {
       this.storage?.setItem(DRAFT_KEY, JSON.stringify({
-        paperId: this.paper.id, current: this.current, blockStarts: this.blockStarts,
+        paperId: this.paper.id, current: this.current, startedAt: this.startedAt,
         answers: this.answers, revisions: this.revisions,
       }));
     } catch (_) { /* storage full or blocked: the server autosave still has the answers */ }

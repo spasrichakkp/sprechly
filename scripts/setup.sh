@@ -12,6 +12,7 @@
 # macOS/Linux twin of scripts/setup.ps1 (Windows).
 
 set -euo pipefail
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -108,6 +109,9 @@ uv pip install --python .venv/bin/python -r backend/requirements.txt
 # 4. Self-check
 step "4/6 Self-check"
 (cd backend && LOGURU_LEVEL=WARNING ../.venv/bin/python -m app.install_check)
+# The one-click launcher runs the self-check again only when backend/requirements.txt changes.
+.venv/bin/python -c "import hashlib; print(hashlib.sha256(open('backend/requirements.txt', 'rb').read()).hexdigest())" \
+  > .venv/.sprechly-requirements.sha256
 
 # 5. .env and the Deepgram key
 step "5/6 Settings (.env)"
@@ -157,7 +161,9 @@ fi
 
 echo ""
 echo "=== Setup complete ==="
-echo "Start Sprechly:   bash scripts/start-mira.sh   (then open http://127.0.0.1:8000)"
+[[ "${SPRECHLY_LAUNCHING:-}" == 1 ]] && exit 0  # scripts/launch.sh starts Sprechly itself
+echo "Start Sprechly:   double-click Sprechly.command (macOS; installs what is missing, starts or restarts, opens the browser)"
+echo "                  or bash scripts/launch.sh, or bash scripts/start-mira.sh (then open http://127.0.0.1:8000)"
 echo "Accounts:         bash scripts/sprechly-admin.sh --help"
 echo "Frontend tests need Node.js 22+ (macOS: brew install node)."
 echo "Run setup again any time to update the packages."

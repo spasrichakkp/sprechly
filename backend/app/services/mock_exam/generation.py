@@ -2,12 +2,15 @@
 
 1. The generator writes the Teil (temperature 0.1, JSON mode). A reply that does not
    validate or breaks the telc format is sent back with the problem (up to 3 attempts;
-   the first ones on the free models, the last one on the cheap fallback model).
+   the first ones on the free models, the last one on the cheap fallback model). A reply
+   with the right format that only misses a length or style target is rewritten once and
+   then taken: the writer tends to repeat the same text, and an error helps nobody.
 2. A second call lists every defensible option per item without the key
    (``verification.solve``). Items where that list is not exactly the key (ambiguous or
    mis-keyed) go back to the generator once for repair and are solved again.
 3. If a fresh Teil still has disagreements after the repair, the whole Teil is written
-   once more; after that the learner gets a clear error instead of a doubtful key.
+   once more, without the extra B2 traps (they make keys arguable); after that the learner
+   gets a clear error instead of a doubtful key.
 4. The order of headlines, ads, options and words is shuffled and the keys remapped, before
    the checks and the solver see it (Sprachbausteine arrive with the right word first).
 """
@@ -33,6 +36,7 @@ from app.services.mock_exam.variety import PaperContext
 from app.services.mock_exam.verification import ambiguous, disagreements, solve
 
 ATTEMPTS = 3
+QUALITY_ATTEMPTS = 2  # from this attempt on, a usable Teil is taken as it is
 FRESH_TEILE = 2
 MAX_TOKENS = 9000
 
@@ -59,12 +63,15 @@ async def _validated(
     rng: random.Random,
     today: date,
 ) -> BaseModel:
-    """The generator's reply as a checked content model; retried with feedback on any problem."""
+    """The generator's reply as a checked content model; retried with feedback on any problem.
+    A wrong format is never taken; a missed length or style target is after one rewrite."""
     schema = SECTION_CONTENT[section]
+    usable: tuple[BaseModel, str] | None = None  # the latest usable Teil and the target it misses
     for attempt in range(1, ATTEMPTS + 1):
         model = attempt_model(settings.MIRA_MOCK_EXAM_MODEL, attempt, ATTEMPTS)
         content = await complete(messages, api_key, model=model, max_tokens=MAX_TOKENS)
         data = parse_json_object(content)
+        parsed = None
         try:
             if data is None:
                 raise ValueError("the reply was not one JSON object")
@@ -75,12 +82,19 @@ async def _validated(
         if problem is None:
             return _without_own_numbers(parsed)
         log_event("mock_exam_format_mismatch", section=section.value, attempt=attempt, problem=problem[:200])
+        if parsed is not None and content_problem(section, level, parsed, strict=False) is None:
+            usable = parsed, problem
+        if usable and attempt >= QUALITY_ATTEMPTS:
+            break
         messages = [
             *messages[:2],
             {"role": "assistant", "content": content[:12000]},
             {"role": "user", "content": f"That JSON was rejected: {problem}. Return the corrected JSON."},
         ]
-    raise MockExamError(UNCLEAR)
+    if usable is None:
+        raise MockExamError(UNCLEAR)
+    log_event("mock_exam_accepted_below_target", section=section.value, problem=usable[1][:200])
+    return _without_own_numbers(usable[0])
 
 
 async def _verified(
@@ -130,9 +144,11 @@ async def generate_section(
     """
     rng = rng or random.SystemRandom()
     no_match = rng.randint(*GENERATION[level][section]["no_match"]) if section is MockSection.LESEN_3 else 0
-    system = generation_prompt(section, level, theme, explanation_language, no_match, today, context)
-    messages = [{"role": "system", "content": system}, {"role": "user", "content": generation_message(section)}]
-    for _ in range(FRESH_TEILE):
+    for fresh in range(FRESH_TEILE):
+        system = generation_prompt(
+            section, level, theme, explanation_language, no_match, today, context, traps=fresh == 0
+        )
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": generation_message(section)}]
         content = await _validated(section, level, messages, api_key, rng, today)
         if section is MockSection.SCHREIBEN:
             return content  # no key to verify

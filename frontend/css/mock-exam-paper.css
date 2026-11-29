@@ -32,8 +32,11 @@
 .mx-clock--last { background: color-mix(in srgb, var(--m-red) 16%, transparent); color: var(--m-red); animation: mx-pulse 1s ease-in-out infinite; }
 @keyframes mx-pulse { 50% { opacity: .55; } }
 
-/* Teil tabs with answered/total and a slim meter. */
-.mx-teile { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0; }
+/* Teil tabs, grouped by module, with answered/total and a slim meter. */
+.mx-teile { display: flex; gap: 10px 20px; flex-wrap: wrap; margin: 14px 0; }
+.mx-module { display: flex; flex-direction: column; gap: 5px; }
+.mx-module-name { color: var(--mx-c); font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.mx-module-tabs { display: flex; gap: 6px; }
 .mx-teil {
   position: relative; display: inline-grid; grid-template-columns: auto auto; gap: 2px 10px; align-items: center;
   padding: 8px 14px 10px; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-panel);
@@ -47,6 +50,8 @@
 .mx-teil-meter { grid-column: 1 / -1; height: 3px; border-radius: 999px; background: var(--m-soft); overflow: hidden; }
 .mx-teil-meter span { display: block; height: 100%; background: var(--m-brand); border-radius: inherit; transition: width .3s ease; }
 .mx-teil.is-done .mx-teil-meter span { background: var(--m-green); }
+.mx-teil.is-new { border-style: dashed; }
+.mx-teil.is-closed .mx-teil-name, .mx-teil.is-closed .mx-teil-count { color: var(--m-muted); }
 
 /* Footer: previous / progress / next / hand in. */
 .mx-actions {
@@ -78,18 +83,21 @@
 }
 .mx-switch-btn.is-active { background: var(--m-panel); color: var(--m-text); box-shadow: 0 1px 3px rgb(0 0 0 / 14%); }
 .mx-split { display: grid; grid-template-columns: minmax(0, 1fr); }
-.mx-pane { padding: 22px clamp(16px, 3vw, 40px) 48px; }
+.mx-pane { padding: 22px clamp(16px, 3vw, 40px) 48px; container-type: inline-size; }
+/* Everything in a pane grows with the pane's width (up to +11px), so text and questions fill
+   a wide window instead of sitting small beside empty space; A−/A+ still sets the base size. */
+.mx-pane { --mx-size: calc(var(--mx-read) + clamp(0px, (100cqi - 520px) * .04, 11px)); }
 .mx-pane--material { background: var(--mx-paper); }
 .mx-pane--single { background: var(--mx-paper); }
-.mx-pane.mx-pane--single > * { max-width: 72ch; margin-left: auto; margin-right: auto; }
+.mx-pane.mx-pane--single > * { max-width: calc(var(--mx-size) * 46); margin-left: auto; margin-right: auto; }
 .mx-pane.mx-pane--narrow > * { max-width: 760px; }
 .mx-pane-note { margin: 0 0 14px; color: var(--m-muted); font-size: 14px; }
 
 /* Reading material: book face, comfortable measure and spacing. */
-.mx-read { font-family: var(--mx-serif); font-size: var(--mx-read); line-height: 1.72; color: var(--mx-ink); }
-.mx-read p { margin: 0 0 .85em; max-width: 68ch; }
-.mx-article-title { font-family: var(--mx-serif); font-size: calc(var(--mx-read) + 5px) !important; line-height: 1.3; margin-bottom: .7em !important; color: var(--mx-ink); }
-.mx-article { max-width: 68ch; }
+.mx-read { font-family: var(--mx-serif); font-size: var(--mx-size); line-height: 1.72; color: var(--mx-ink); }
+.mx-read p { margin: 0 0 .85em; }
+.mx-article-title { font-family: var(--mx-serif); font-size: calc(var(--mx-size) + 5px) !important; line-height: 1.3; margin-bottom: .7em !important; color: var(--mx-ink); }
+.mx-article { max-width: none; }
 
 .mx-letter {
   display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 7px;
@@ -104,7 +112,7 @@
 .is-answered > p .mx-item-number, .is-answered > header .mx-item-number, .is-answered > legend .mx-item-number { background: var(--mx-c); color: var(--m-bg); }
 
 /* Lesen 1: texts with their headline picker. */
-.mx-text { padding: 4px 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--m-line); max-width: 68ch; }
+.mx-text { padding: 4px 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--m-line); }
 .mx-text:last-child { border-bottom: 0; }
 .mx-text-head { display: flex; align-items: center; margin-bottom: 8px; font-size: 14px; }
 .mx-pick-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14px; font-weight: 600; color: var(--m-muted); }
@@ -139,24 +147,24 @@
 .mx-used-x { margin: 14px 0 0; font-size: 13px; color: var(--m-muted); }
 .mx-used-x .mx-used:not(:empty)::before { content: "x (keine Anzeige): "; color: var(--m-muted); font-weight: 400; }
 .mx-refs--ads { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.mx-ad .mx-ref-body { font-family: var(--mx-serif); font-size: calc(var(--mx-read) - 1px); color: var(--mx-ink); }
-.mx-ad .mx-ref-body h4 { font-family: inherit; font-size: calc(var(--mx-read) + 1px); }
+.mx-ad .mx-ref-body { font-family: var(--mx-serif); font-size: calc(var(--mx-size) - 1px); color: var(--mx-ink); }
+.mx-ad .mx-ref-body h4 { font-family: inherit; font-size: calc(var(--mx-size) + 1px); }
 .mx-refs--words { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .mx-refs--words .mx-ref { padding: 10px 12px; align-items: center; }
-.mx-refs--words .mx-ref-body p { font-family: var(--mx-serif); font-size: var(--mx-read); }
+.mx-refs--words .mx-ref-body p { font-family: var(--mx-serif); font-size: var(--mx-size); }
 
 /* Lesen 3: situations. */
 .mx-situation { padding: 16px 0; border-bottom: 1px solid var(--m-line); }
 .mx-situation:first-of-type { padding-top: 0; }
-.mx-situation p, .mx-statement p { display: flex; align-items: flex-start; margin: 0 0 12px; font-size: calc(var(--mx-read) - 1px); line-height: 1.55; }
+.mx-situation p, .mx-statement p { display: flex; align-items: flex-start; margin: 0 0 12px; font-size: calc(var(--mx-size) - 1px); line-height: 1.55; }
 
 /* Lesen 2: questions with full-text options. */
 .mx-question { margin: 0 0 22px; padding: 0; border: 0; }
-.mx-question legend { display: flex; align-items: flex-start; margin-bottom: 10px; padding: 0; font-weight: 600; font-size: calc(var(--mx-read) - 1px); line-height: 1.5; }
+.mx-question legend { display: flex; align-items: flex-start; margin-bottom: 10px; padding: 0; font-weight: 600; font-size: calc(var(--mx-size) - 1px); line-height: 1.5; }
 .mx-option {
   display: flex; align-items: flex-start; gap: 12px; width: 100%; margin-top: 8px; padding: 12px 14px; text-align: left;
   border: 1.5px solid var(--m-line); border-radius: 10px; background: var(--m-panel); color: var(--m-text);
-  font: inherit; font-size: calc(var(--mx-read) - 2px); line-height: 1.5; cursor: pointer; transition: border-color .12s ease, background .12s ease;
+  font: inherit; font-size: calc(var(--mx-size) - 2px); line-height: 1.5; cursor: pointer; transition: border-color .12s ease, background .12s ease;
 }
 .mx-option:hover { border-color: color-mix(in srgb, var(--mx-c) 60%, var(--m-line)); }
 .mx-option.is-chosen { border-color: var(--mx-c); background: color-mix(in srgb, var(--mx-c) var(--mx-tint), var(--m-panel)); }
@@ -202,13 +210,23 @@
   background: color-mix(in srgb, var(--mx-c) var(--mx-tint), transparent); color: var(--m-text); font: inherit; font-weight: 700; cursor: pointer;
 }
 .mx-playing { color: var(--mx-c); font-weight: 700; }
+.mx-run { display: flex; justify-content: center; margin: 0 0 16px; padding: 14px 18px; border: 1px solid color-mix(in srgb, var(--mx-c) 45%, var(--m-line)); border-radius: var(--m-radius); background: var(--m-panel); }
+.mx-run-state { display: flex; align-items: center; gap: 14px; margin: 0; }
+.mx-run-clock { display: grid; width: 52px; height: 52px; flex: none; place-items: center; border: 3px solid var(--mx-c); border-radius: 50%; font-size: 20px; font-variant-numeric: tabular-nums; }
+.mx-speaker { margin: 0 0 16px; font-size: 14px; color: var(--m-muted); }
+.mx-speaker label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mx-speaker select {
+  min-height: 36px; max-width: 100%; padding: 0 10px; border: 1px solid var(--m-line); border-radius: 8px;
+  background: var(--m-panel); color: var(--m-text); font: inherit;
+}
+.mx-speaker-warn { margin: 8px 0 0; padding: 10px 14px; border-radius: var(--m-radius-sm); background: var(--m-amber-bg); color: var(--m-text); }
 
 /* Schreiben */
 .mx-task-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .mx-task-choice .mx-option { margin: 0; }
 .mx-task { max-width: 68ch; }
 .mx-stimulus { margin: 12px 0 16px; padding: 16px 18px; border-left: 3px solid var(--mx-c); background: var(--m-panel); border-radius: 0 10px 10px 0; }
-.mx-task-text { font-weight: 600; font-size: calc(var(--mx-read) - 1px); line-height: 1.55; margin: 0 0 10px; }
+.mx-task-text { font-weight: 600; font-size: calc(var(--mx-size) - 1px); line-height: 1.55; margin: 0 0 10px; }
 .mx-register { margin: 0 0 18px; }
 .mx-chip { display: inline-block; padding: 3px 12px; border-radius: 999px; background: var(--m-soft); font-size: 13px; font-weight: 600; color: var(--m-muted); }
 .mx-leitpunkte-title { font-size: 14px !important; color: var(--m-muted); margin-bottom: 8px !important; }
@@ -257,6 +275,14 @@
   .mx-split { grid-template-columns: minmax(0, 1.12fr) minmax(360px, .88fr); }
   .mx-pane--material { border-right: 1px solid var(--m-line); }
 }
+/* Smaller windows and tablets: tighter tabs, so every module stays in view without taking
+   the height the exam needs. */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .mx-exam .mx-teile { column-gap: 8px; padding-left: 12px; padding-right: 12px; }
+  .mx-module-tabs { gap: 3px; }
+  .mx-teil { padding: 6px 7px 8px; column-gap: 4px; font-size: 12px; }
+  .mx-teil-count { font-size: 10.5px; }
+}
 /* Narrow: one pane at a time, chosen with the switch. */
 @media (max-width: 999px) {
   .mx-switch { display: flex; }
@@ -279,8 +305,8 @@ body.mx-focus:has(#pane-mock-exam.active.mx-host-exam) .app-shell { grid-templat
   .mx-link { white-space: nowrap; }
   .mx-tool { min-width: 34px; min-height: 32px; padding: 0 9px; font-size: 13px; }
   .mx-tool-download { display: none; } /* phones: the PDF is offered before the start and with the results */
-  .mx-teile { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 10px -13px; padding: 0 13px 4px; }
-  .mx-teil { flex: none; }
+  .mx-teile { flex-wrap: nowrap; gap: 14px; overflow-x: auto; scrollbar-width: none; margin: 10px -13px; padding: 0 13px 4px; }
+  .mx-module, .mx-teil { flex: none; }
   .mx-actions { bottom: calc(62px + env(safe-area-inset-bottom)); margin-bottom: 0; padding: 10px 0; }
   .mx-progress, .mx-step-label, .mx-submit-long { display: none; }
   .mx-submit-short { display: inline; }
@@ -295,8 +321,17 @@ body.mx-focus:has(#pane-mock-exam.active.mx-host-exam) .app-shell { grid-templat
 @media (max-width: 700px) {
   .mx-card, .mx-task { padding: 14px; }
   .mx-clock { font-size: 18px; }
-  .mx-history-row { grid-template-columns: 1fr; gap: 4px; }
-  .mx-skill { grid-template-columns: 1fr auto; }
+  .mx-hero { grid-template-columns: 1fr; }
+  .mx-area-head .mx-muted { flex-basis: 100%; margin-left: 0; }
+  .mx-rail small { display: none; }
+  .mx-rail li:not(:last-child)::after { display: none; }
+  .mx-rail .mx-ico { width: 34px; height: 34px; }
+  .mx-rail strong { font-size: 11px; }
+  .mx-hcard { flex-wrap: wrap; gap: 12px; padding: 14px; }
+  .mx-hcard > .ex-icon { display: none; }
+  .mx-hmodules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mx-hcard-body { flex-basis: 100%; }
+  .mx-skill { grid-template-columns: auto 1fr auto; }
   .mx-skill .mx-bar-track { grid-column: 1 / -1; grid-row: 2; }
   .mx-gap select { max-width: 10em; }
   .mx-choice { flex: 1; min-width: 0; }
@@ -304,5 +339,10 @@ body.mx-focus:has(#pane-mock-exam.active.mx-host-exam) .app-shell { grid-templat
 }
 @media (prefers-reduced-motion: reduce) {
   .mx-spinner, .mx-clock--last, .mx-teil-sheet { animation: none; }
-  .mx-tile, .mx-choice, .mx-bar-fill, .mx-teil-meter span, .mx-clip-progress span, .mx-ref { transition: none; }
+  .mx-tile, .mx-cta, .mx-hcard, .mx-choice, .mx-bar-fill, .mx-teil-meter span, .mx-clip-progress span, .mx-ref { transition: none; }
 }
+
+/* Reading blocks answer to the pointer and to keyboard focus, so the active text is easy to find. */
+.mx-text, .mx-situation, .mx-question { border-radius: var(--m-radius); transition: background .15s ease, box-shadow .15s ease; }
+.mx-text:hover, .mx-situation:hover, .mx-question:hover { background: color-mix(in srgb, var(--mx-c) 6%, transparent); }
+.mx-text:focus-within, .mx-situation:focus-within, .mx-question:focus-within { box-shadow: -3px 0 0 var(--mx-c); }

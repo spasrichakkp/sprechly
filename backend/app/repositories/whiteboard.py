@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, or_, select
@@ -88,3 +89,15 @@ async def items_with_ids(db: AsyncSession, user_id: int, item_ids: Sequence[str]
 async def item_owner(db: AsyncSession, item_id: str) -> int | None:
     """The learner an item id belongs to (ids are global), or None when it is free."""
     return await db.scalar(select(MiraWhiteboardItem.user_id).where(MiraWhiteboardItem.id == item_id))
+
+
+async def learner_corrections_since(db: AsyncSession, user_id: int, since: datetime) -> Sequence[MiraWhiteboardItem]:
+    """The learner's corrected sentences (Tafel cards) since a moment."""
+    rows = await db.scalars(
+        select(MiraWhiteboardItem).where(
+            MiraWhiteboardItem.user_id == user_id,
+            MiraWhiteboardItem.item_type == "learner_correction",
+            MiraWhiteboardItem.created_at >= since,
+        )
+    )
+    return rows.all()

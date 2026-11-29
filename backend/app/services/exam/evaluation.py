@@ -40,7 +40,8 @@ from app.services.exam.mastery import (
     save_learning_targets,
 )
 from app.services.exam.practice_plan import build_next_session_plan
-from app.services.exam.scoring import MAX_SCORE, PASS_PERCENTAGE, practice_grade_label
+from app.services.exam.scoring import MAX_SCORE, pass_mark, practice_grade_label
+from app.services.exam.topics import is_telc_b2
 from app.services.exam.transcript import observe_delivery
 from app.services.learner.api_keys import openrouter_key_for
 from app.services.learner.identity import learner_identity
@@ -117,9 +118,10 @@ def finish_report(
     report.topic_title = req.topic_title
     report.max_score = MAX_SCORE
     report.percentage = round(report.total_score / MAX_SCORE * 100)
-    report.passed = report.percentage >= PASS_PERCENTAGE
+    percentage, pass_score = pass_mark(is_telc_b2(req.exam_level, req.teil, req.topic_title))
+    report.passed = report.percentage >= percentage
     report.grade_label = (
-        practice_grade_label(report.total_score)
+        practice_grade_label(report.total_score, pass_score)
         if report.assessment_source == "ai"
         else "Noch nicht bewertet"
     )

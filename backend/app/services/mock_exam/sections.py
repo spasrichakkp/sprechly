@@ -32,6 +32,7 @@ from app.models.mock_exam import (
     MockExamSectionStatus,
     MockSection,
 )
+from app.repositories import mock_exams as repo
 from app.schemas.mock_exam import (
     HoerenClip,
     HoerenContent,
@@ -47,13 +48,14 @@ from app.services.mock_exam.audio import clip_cache_key, render_clip
 from app.services.mock_exam.calls import MockExamError, log_event
 from app.services.mock_exam.generation import generate_section
 from app.services.mock_exam.papers import (
+    add_practice_section,
     finish_if_complete,
     owned_paper,
     paper_view,
     section_content,
     section_view,
 )
-from app.services.mock_exam.scoring import answer_key, score_answers
+from app.services.mock_exam.scoring import answer_key, score_answers, section_was_answered
 from app.services.mock_exam.variety import paper_context
 from app.services.mock_exam.writing import evaluate_letter
 
@@ -91,8 +93,8 @@ async def _written_teile(
     """The paper's other Teile as stored now (another request may have written them meanwhile)."""
     written = []
     for other in rows:
-        if other is current:
-            continue
+        if other is current or await repo.get_section(db, other.user_id, other.paper_id, other.section) is None:
+            continue  # gone: a practice hand-in drops the Teile it did not evaluate
         await db.refresh(other)
         content = section_content(other)
         if content is not None:
@@ -104,7 +106,7 @@ def _row(rows: list[MockExamSection], section: MockSection) -> MockExamSection:
     for row in rows:
         if row.section is section:
             return row
-    raise NotFoundError("Dieser Prüfungsteil gehört nicht zu diesem Modelltest.")
+    raise NotFoundError("Dieser Prüfungsteil gehört nicht zu dieser Prüfung.")
 
 
 def clean_answers(section: MockSection, answers: Mapping[str, str]) -> dict[str, str]:
@@ -126,6 +128,11 @@ async def prepare_section(
 ) -> MockSectionView:
     """The Teil's public content, generated (and verified) the first time it is asked for."""
     paper, rows = await owned_paper(db, user_id, paper_id)
+    if paper.mode is MockExamMode.PRACTICE and all(row.section is not section for row in rows):
+        await db.commit()  # no open read while waiting for a hand-in
+        async with _lock(f"{paper_id}:submit"):
+            await add_practice_section(db, user_id, paper_id, section)
+        paper, rows = await owned_paper(db, user_id, paper_id)
     row = _row(rows, section)
     if row.status is not MockExamSectionStatus.PENDING:
         return section_view(paper, row)
@@ -149,11 +156,17 @@ async def prepare_section(
         except MockExamError as err:
             # The learner's key or credit (403): the browser shows it once and stops asking.
             raise (ForbiddenError if err.account else ServiceUnavailableError)(err.detail) from err
-        row.content_json = content.model_dump_json()
-        row.status = MockExamSectionStatus.READY
-        row.model = model_chain(settings.MIRA_MOCK_EXAM_MODEL)[0]
-        row.updated_at = utc_now()
-        await db.commit()
+        async with _lock(f"{paper_id}:submit"):
+            # The paper may have been handed in while the model was writing.
+            if await repo.get_section(db, user_id, paper_id, section) is None:
+                raise ConflictError("Diese Prüfung wurde inzwischen abgegeben.")
+            await db.refresh(row)
+            if row.status is MockExamSectionStatus.PENDING:
+                row.content_json = content.model_dump_json()
+                row.status = MockExamSectionStatus.READY
+                row.model = model_chain(settings.MIRA_MOCK_EXAM_MODEL)[0]
+                row.updated_at = utc_now()
+            await db.commit()
     return section_view(paper, row)
 
 
@@ -191,7 +204,11 @@ def _score_objective(row: MockExamSection) -> None:
 async def submit_sections(
     db: AsyncSession, user_id: int, paper_id: str, data: MockSubmit, explanation_language: str
 ) -> MockPaperView:
-    """Score the given Teile (a Teil never opened scores 0); Schreiben is rated by the model."""
+    """Score the given Teile (a Teil never opened scores 0); Schreiben is rated by the model.
+
+    A practice paper is evaluated on what the learner worked on: a Teil that was only
+    looked at (not handed in, no answer) leaves the paper instead of counting 0 points.
+    """
     async with _lock(f"{paper_id}:submit"):
         paper, rows = await owned_paper(db, user_id, paper_id)
         now = utc_now()
@@ -207,6 +224,8 @@ async def submit_sections(
             _score_objective(row)  # Schreiben without a generated task scores 0 here
             row.status = MockExamSectionStatus.SCORED
             row.scored_at = row.updated_at = now
+        if paper.mode is MockExamMode.PRACTICE:
+            rows = await _drop_unworked(db, rows, set(data.sections))
         api_key = await learner_openrouter_key(db, user_id) if letter is not None else None
         level = paper.level
         await db.commit()  # answers and objective scores are safe before the slow rating
@@ -218,6 +237,18 @@ async def submit_sections(
         finish_if_complete(paper, rows, utc_now())
         await db.commit()
         return paper_view(paper, rows)
+
+
+async def _drop_unworked(
+    db: AsyncSession, rows: list[MockExamSection], handed_in: set[MockSection]
+) -> list[MockExamSection]:
+    kept = []
+    for row in rows:
+        if row.status is MockExamSectionStatus.SCORED or row.section in handed_in or section_was_answered(row):
+            kept.append(row)
+        else:
+            await db.delete(row)
+    return kept
 
 
 async def _rate_letter(

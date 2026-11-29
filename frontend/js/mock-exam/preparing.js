@@ -1,6 +1,7 @@
 /* Modelltest: before the clock starts, every Teil of the paper is written (four at a time)
    and the Hören audio is loaded, so the learner never waits between Teile. A full paper
-   starts when the learner presses "Prüfung beginnen"; a practice paper opens by itself.
+   starts when the learner presses "Prüfung beginnen"; a practice paper opens by itself as
+   soon as one of its Teile is written (further Teile are written when switched to).
    A Teil that fails is tried once more on its own, then offered with a retry button. When
    the learner's key is refused (no key, limit reached, no credit: HTTP 403) the preparation
    stops and says so once, instead of failing every Teil. */
@@ -44,7 +45,7 @@ export const preparing = {
     };
     await Promise.all(Array.from({ length: PARALLEL_PREPARES }, worker));
     if (this.paper?.id !== paperId || this.view !== 'preparing') return;
-    if (this.paper.mode === 'practice' && !this.unpreparedSections().length) this.beginPaper();
+    if (this.paper.mode === 'practice' && this.paper.sections.some(section => section.content)) this.beginPaper();
     else this.renderPreparing();
   },
 
@@ -69,18 +70,34 @@ export const preparing = {
     const section = this.sectionOf(key);
     if (section?.skill !== 'hoeren') return;
     for (const clip of section.content.clips) {
-      const clipKey = this.clipKey(key, clip.index);
-      if (this.audio.loaded.has(clipKey) || this.paper?.id !== paperId) continue;
-      try {
-        const resp = await this.fetchImpl(`/api/mira/mock-exam/papers/${paperId}/sections/${key}/clips/${clip.index}/audio`);
-        if (resp.ok && this.paper?.id === paperId) this.audio.urls[clipKey] = this.win.URL.createObjectURL(await resp.blob());
-      } catch (err) {
-        console.warn('[Modelltest] Audio preload failed:', err);
-      }
-      // Loaded, or failed: then the browser's own voice reads it when played (no endless wait).
-      this.audio.loaded.add(clipKey);
-      if (this.view === 'preparing') this.renderPreparing();
+      if (this.paper?.id !== paperId) return;
+      await this.loadClip(key, clip.index, paperId);
     }
+  },
+
+  /* A full paper counts every download against the telc plays, so a second preparation run
+     ("Noch einmal") waits for the download that is already running. */
+  loadClip(key, index, paperId) {
+    const clipKey = this.clipKey(key, index);
+    const { loaded, pending } = this.audio;
+    if (loaded.has(clipKey)) return Promise.resolve();
+    if (!pending.has(clipKey)) {
+      pending.set(clipKey, this.fetchClip(key, index, paperId).finally(() => pending.delete(clipKey)));
+    }
+    return pending.get(clipKey);
+  },
+
+  async fetchClip(key, index, paperId) {
+    const clipKey = this.clipKey(key, index);
+    try {
+      const resp = await this.fetchImpl(`/api/mira/mock-exam/papers/${paperId}/sections/${key}/clips/${index}/audio`);
+      if (resp.ok && this.paper?.id === paperId) this.audio.urls[clipKey] = this.win.URL.createObjectURL(await resp.blob());
+    } catch (err) {
+      console.warn('[Modelltest] Audio preload failed:', err);
+    }
+    // Loaded, or failed: then the browser's own voice reads it when played (no endless wait).
+    this.audio.loaded.add(clipKey);
+    if (this.view === 'preparing') this.renderPreparing();
   },
 
   retryPreparing(key) {
@@ -88,12 +105,13 @@ export const preparing = {
     this.preparation = this.prepareAll();
   },
 
-  /* Start the paper: the clock of the first block runs from now. */
+  /* Start the paper: the clock of a full paper runs from now. */
   beginPaper() {
-    const first = this.paper.sections.find(section => section.status !== 'scored');
+    const open = this.paper.sections.filter(section => section.status !== 'scored');
+    const first = (this.paper.mode === 'practice' && open.find(section => section.content)) || open[0];
     if (!first) return;
     this.view = 'paper';
-    if (this.paper.mode === 'full') this.startBlockFor(first.section);
+    this.startClock();
     void this.openSection(first.section);
   },
 
@@ -125,7 +143,7 @@ export const preparing = {
            <button type="button" class="mx-btn" data-action="prepare-retry">Noch einmal versuchen</button></div>`
       : '';
     const hint = allReady
-      ? (full ? 'Alles ist bereit. Die Zeit läuft ab „Prüfung beginnen“ wie in der echten Prüfung.' : 'Alles ist bereit.')
+      ? (full ? 'Alles ist bereit. Ab „Prüfung beginnen“ läuft eine Uhr für alle Module; du wechselst frei zwischen ihnen.' : 'Alles ist bereit.')
       : waiting
         ? 'Mira schreibt alle Teile neu und eine zweite KI prüft jede Lösung. Das dauert meist ein bis zwei Minuten; die Zeit läuft noch nicht.'
         : 'Ein Teil konnte nicht erstellt werden. Versuche ihn noch einmal.';
@@ -135,7 +153,7 @@ export const preparing = {
         <header class="mx-bar">
           <button type="button" class="mx-link" data-action="home">← Übersicht</button>
           <div class="mx-bar-title">
-            <span class="mx-kicker">telc Deutsch ${escapeHTML(this.paper.level)} · Modelltest</span>
+            <span class="mx-kicker">telc Deutsch ${escapeHTML(this.paper.level)} · Schriftliche Prüfung</span>
             <strong>${full ? 'Prüfung wird vorbereitet' : 'Übung wird vorbereitet'}</strong>
           </div>
         </header>

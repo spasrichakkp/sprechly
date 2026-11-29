@@ -3,19 +3,24 @@ import { escapeHTML as escapeHtml } from '../shared/html.js';
 import { ITEM_SIZES } from './geometry.js';
 import { findChangedSentenceTokens, identifyVerbFrame, renderDiffTokens, splitSentenceTokens } from './sentence-analysis.js';
 import { buildLearnerCorrectionMarkup } from './correction-markup.js';
+import { openFixPracticeDialog } from '../shared/fix-practice-dialog.js';
+import { TAFEL_PRACTICE_NOTE, tasksFromTafelCorrection } from '../shared/practice-tasks.js';
 
 export const boardCorrections = {
-  /* Live conversation: mark up the learner's own sentence like a teacher would —
-     red pen through the wrong word, the fix handwritten above it, a highlighter
-     over the corrected sentence and a short note per fix. */
+  /* The learner's own sentence on the board. A "fix" card is marked up like a teacher
+     would — red pen through the wrong word, the fix handwritten above it, a highlighter
+     over the corrected sentence and a short note per fix. A "rewrite" card shows the
+     sentence and the better way to say it. */
   drawLearnerCorrection(correction, { animate = true } = {}) {
     const id = correction.id || `learner-correction-${Date.now()}`;
     document.getElementById(id)?.remove();
     const data = {
+      kind: correction.kind === 'rewrite' ? 'rewrite' : 'fix',
       original: correction.original || '',
       corrected: correction.corrected || '',
       fixes: Array.isArray(correction.fixes) ? correction.fixes : [],
-      sentence_structure: correction.sentence_structure || '',
+      sentence_structure: correction.sentence_structure || '', // older cards only
+      tip: correction.tip || '',
       turn_id: correction.turn_id
     };
     const hasPosition = value => value !== null && value !== undefined && Number.isFinite(Number(value));
@@ -52,6 +57,13 @@ export const boardCorrections = {
       data.y = y;
       this.saveItemBackend(id, 'learner_correction', { ...data, created_by: 'mira' });
     });
+    card.querySelector('.wb-btn-practice')?.addEventListener('click', event => {
+      event.stopPropagation();
+      openFixPracticeDialog(tasksFromTafelCorrection(data), {
+        title: 'Wie ist es richtig?',
+        summaryNote: TAFEL_PRACTICE_NOTE
+      });
+    });
     card.querySelector('.wb-btn-delete')?.addEventListener('click', () => {
       card.remove();
       this.items.delete(id);
@@ -66,7 +78,9 @@ export const boardCorrections = {
         this.teacherCursor.style.display = 'flex';
         this.teacherCursor.style.left = `${data.x + 40}px`;
         this.teacherCursor.style.top = `${data.y + 70}px`;
-        this.teacherStatus.textContent = '✏️ Mira korrigiert deinen Satz…';
+        this.teacherStatus.textContent = data.kind === 'rewrite'
+          ? '✏️ Mira sagt deinen Satz besser…'
+          : '✏️ Mira korrigiert deinen Satz…';
       }
       setTimeout(() => {
         card.classList.replace('is-animating', 'is-static');
@@ -82,7 +96,7 @@ export const boardCorrections = {
       corrected_text: correction.corrected_text || correction.corrected || correction.corrected_example || '',
       explanation: correction.explanation || correction.reason || '',
       category: correction.category || correction.error_category || 'Grammatik',
-      source: correction.source || 'Prüfungstraining',
+      source: correction.source || 'Mündliche Prüfung',
       created_by: 'student'
     };
     const id = `sentence-focus-${this.viewSessionId}`;

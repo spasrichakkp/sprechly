@@ -8,7 +8,12 @@ import json
 from functools import cache
 from typing import Any
 
-from app.content.levels import LEVEL_SKILLS, RUBRIC_DESCRIPTORS, SCORING_CALIBRATION
+from app.content.levels import (
+    LEVEL_SKILLS,
+    RUBRIC_DESCRIPTORS,
+    SCORING_CALIBRATION,
+    TELC_B2_TASK_DESCRIPTOR,
+)
 from app.core.serialization import dump_json
 from app.schemas.exam import (
     DeliveryObservations,
@@ -16,8 +21,8 @@ from app.schemas.exam import (
     ExamEvaluationResponse,
     ExamLearningTarget,
 )
-from app.services.exam.scoring import PASS_PERCENTAGE, PASS_SCORE
-from app.services.exam.topics import task_points
+from app.services.exam.scoring import pass_mark
+from app.services.exam.topics import is_telc_b2, task_points
 from app.services.learner.identity import LearnerIdentity
 
 
@@ -59,6 +64,9 @@ def evaluation_instructions(
     task_checklist = "\n".join(f"- {point}" for point in task_points(req.teil, req.topic_title, req.exam_level))
     level = req.exam_level
     rubric = RUBRIC_DESCRIPTORS[level]
+    telc = is_telc_b2(level, req.teil, req.topic_title)
+    task_rubric = TELC_B2_TASK_DESCRIPTOR if telc else rubric["task"]
+    pass_percentage, pass_score = pass_mark(telc)
     return (
         f"You are Mira, an AI German tutor giving practice feedback on a telc-oriented {level} speaking task. "
         "You are not an official examiner; do not claim to issue a certificate or official result. "
@@ -95,11 +103,11 @@ def evaluation_instructions(
         f"- improved_example: a complete, natural {level} sentence preserving the learner's intended meaning for EVERY understandable line, including valid lines (label stylistic alternatives as optional). Never invent a meaning for garbled recognition; use null and verdict unassessed when unclear. No ellipses or unfinished scaffolds.\n\n"
         "2. TELC-ORIENTED PRACTICE CRITERIA (Score each 0 to 15 points; this weighting is an internal learning aid, not an official telc rubric):\n"
         f"1. Ausdrucksfähigkeit & Wortschatz: {rubric['vocabulary']}\n"
-        f"2. Aufgabenbewältigung: {rubric['task']}\n"
+        f"2. Aufgabenbewältigung: {task_rubric}\n"
         f"3. Formale Richtigkeit: {rubric['accuracy']}\n"
         "4. Textzusammenhang & Satzvollständigkeit: Evaluate coherence and completeness of the written transcript ONLY. Do not give any pronunciation, accent or acoustic fluency score.\n"
         f"5. Interaktion: {rubric['interaction']}\n\n"
-        f"Total score: sum of all 5 practice criteria (max 75). The pass mark is {PASS_PERCENTAGE}% (at least {PASS_SCORE}/75); mark passed=true only at that threshold. Call it the pass mark of this practice, never an official exam result.\n"
+        f"Total score: sum of all 5 practice criteria (max 75). The pass mark is {pass_percentage}% (at least {pass_score}/75); mark passed=true only at that threshold. Call it the pass mark of this practice, never an official exam result.\n"
         f"LEVEL CALIBRATION ({level}): {SCORING_CALIBRATION[level]}\n"
         f"{level} SKILL PROFILE: return level_skills with exactly one item per skill in this checklist (data). Use the skill name exactly as given. "
         "status 'used_correctly' needs at least one correct use, 'used_with_errors' means the learner tried the structure but got it wrong, "

@@ -6,6 +6,7 @@ theme come from the table, so the generator, the checks and the scoring agree.
 
 import json
 from datetime import date
+from math import ceil
 from typing import Any
 
 from app.content.telc_written import GENERATION, SECTIONS, item_numbers
@@ -31,7 +32,7 @@ _SHAPES: dict[MockSection, str] = {
         '"explanations": [str × 12, one per gap in order]}'
     ),
     MockSection.SPRACHBAUSTEINE_2: (
-        '{"title": str, "text": "<the text with twelve gaps written as {word}>", "distractors": [str × 5], '
+        '{"title": str, "text": "<the text with twelve gaps written as {word}>", "distractors": [str × 8], '
         '"explanations": [str × 12, one per gap in order]}'
     ),
     MockSection.HOEREN_1: (
@@ -53,10 +54,49 @@ _SHAPES: dict[MockSection, str] = {
 }
 
 
-def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
+# telc B1 keeps its distractors clearly apart; telc B2 sets them close to the key.
+_HEADLINE_TRAPS = {
+    ExamLevel.B1: (
+        " No twin pairs: never give a right headline a near-copy distractor (the task would become 'pick the "
+        "more specific one'); every headline says something different."
+    ),
+    ExamLevel.B2: (
+        " Near misses make this a B2 task: two or three of the five wrong headlines share the topic and key "
+        "words of one particular text but claim one point (cause, group, result, place or time) that this text "
+        "clearly contradicts, so that careful reading rejects them without doubt; every wrong headline is on a "
+        "topic one of the texts covers. The right headlines name the main idea in other, more abstract words "
+        "than the text."
+    ),
+}
+_WORD_BANK_TRAPS = {
+    ExamLevel.B1: (
+        " distractors = eight other words that are impossible in EVERY gap (wrong word class or a form that "
+        "breaks the sentence); never a synonym or a word of the same kind that could also fit (not 'deshalb' "
+        "when 'darum' is a gap word, not 'in' when 'auf' is)."
+    ),
+    ExamLevel.B2: (
+        " distractors = eight words that look like candidates (a further preposition, a verb of similar meaning "
+        "with another valency, a similar adjective or adverb) but are impossible in EVERY gap because of case, "
+        "valency, collocation or meaning; never one that could also fit a gap."
+    ),
+}
+
+
+def _length_rule(words: tuple[int, int]) -> str:
+    # Small writers fall short of a bare range (seen: 145 words for "180–260"): name a target too.
+    low, high = words
+    return f"{low}–{high} words (aim for {(low + high) // 2}; at least {ceil(low / 14)} full sentences)"
+
+
+def _rules(section: MockSection, level: ExamLevel, no_match: int, traps: bool) -> str:
     spec = GENERATION[level][section]
     words = spec.get("words")
-    length = f"{words[0]}–{words[1]} words" if words else ""
+    length = _length_rule(words) if words else ""
+    trap_level = level if traps else ExamLevel.B1
+    turns = (
+        "short turns (2–4 sentences each)" if level is ExamLevel.B1
+        else f"at least {ceil(words[0] / 45) if words else 0} turns, the guest answering in 4–6 sentences"
+    )
     rules = {
         MockSection.LESEN_1: lambda: (
             f"Five texts ({spec['kinds']}), {length} each, each about a different aspect of the theme. Ten "
@@ -64,8 +104,7 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
             "headline never repeats the place names or key nouns of its text, so it cannot be matched by "
             "spotting a word); five are plausible distractors that reuse words or details of the texts but do "
             "not state the main idea of ANY text. No distractor may be a true summary of any text, not even a "
-            "vaguer or less precise one. No twin pairs: never give a right headline a near-copy distractor (the "
-            "task would become 'pick the more specific one'); every headline says something different. "
+            f"vaguer or less precise one.{_HEADLINE_TRAPS[trap_level]} "
             "answer = the letter of the matching headline in your list (a = first headline)."
         ),
         MockSection.LESEN_2: lambda: (
@@ -103,10 +142,8 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
             "whole text. Write every gap inside the text as {word} with the word that belongs there (twelve "
             "different words). Test "
             f"vocabulary: {spec['targets']}. Every gap must allow exactly one word of the bank: make the context "
-            "decide it (a fixed preposition after a verb or noun, a case, a clause type). distractors = five "
-            "other words that are impossible in EVERY gap (wrong word class or a form that breaks the "
-            "sentence); never a synonym or a word of the same kind that could also fit (not 'deshalb' when "
-            "'darum' is a gap word, not 'in' when 'auf' is)."
+            "decide it (a fixed preposition after a verb or noun, a case, a clause type)."
+            f"{_WORD_BANK_TRAPS[trap_level]}"
         ),
         MockSection.HOEREN_1: lambda: (
             f"Five {spec['kinds']}, {length} each, one speaker (\"Sprecherin\" or \"Sprecher\") per clip, "
@@ -117,7 +154,7 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
         ),
         MockSection.HOEREN_2: lambda: (
             f"One {spec['kinds']}: a host and a guest of the other gender (voices female and male), "
-            f"{length} in total, natural spoken German with short turns (2–4 sentences each). Ten statements "
+            f"{length} in total, natural spoken German with {turns}. Ten statements "
             "about details, in the order of the interview, paraphrased (never a phrase copied from the "
             "interview); 4–6 of them richtig."
         ),
@@ -129,7 +166,67 @@ def _rules(section: MockSection, level: ExamLevel, no_match: int) -> str:
         ),
         MockSection.SCHREIBEN: lambda: _schreiben_rules(level, spec),
     }
-    return rules[section]()
+    return rules[section]() + (_b2_extra(section, level) if traps else "")
+
+
+# What telc B2 adds to a Teil, from the B2 specification (item types and typical traps).
+_B2_EXTRA: dict[MockSection, str] = {
+    MockSection.LESEN_1: " The five texts come from two or three themes (e.g. science, work, environment, society).",
+    MockSection.LESEN_2: (
+        " The article develops an argument (a view that was held, new findings, consequences) in demanding "
+        "journalistic German with abstract nouns and complex sentences. The questions follow the order of the "
+        "text; a stem is a question or the beginning of a sentence the options complete; the last question asks "
+        "for the author's overall stance or conclusion. The three options are alike in length and style, sound "
+        "reasonable and use words of the text. A wrong option distorts exactly one detail: a quantity or degree, "
+        "cause and effect, a time or comparison, who holds the view, or something plausible the text does not "
+        "say. Never write an absurd or extreme option that can be rejected without reading (not 'vollständig "
+        "abgeschafft', 'überhaupt nicht', 'alle Probleme sind gelöst'). The right option puts the text's point "
+        "in other words and is not regularly the longest."
+    ),
+    MockSection.LESEN_3: (
+        " The ads form groups: for at least three needs there are two or three ads on the same topic that "
+        "differ only in details (target group, level, dates, price, place, what is included), so every "
+        "situation needs a careful comparison. Each situation is one or two sentences naming a need with one "
+        "or two conditions; a distractor ad fails exactly one of them."
+    ),
+    MockSection.SPRACHBAUSTEINE_1: (
+        " About half the gaps test grammar (relative pronoun, preposition and case, verb government, "
+        "conjunction, pronoun) and half the choice between words of one kind that look alike or mean similar "
+        "things (such as außerdem/eigentlich/überhaupt, übersetzen/überstehen/übertragen). "
+        "Every option is a real, well-formed German word that this kind of place could take at first sight; "
+        "never an obviously broken form (not 'mitgeteilt worden' after 'wurde'). Grammar, government or meaning "
+        "of this sentence must rule out both wrong options, never style or nuance alone. Never offer two forms "
+        "that are both correct (such as werde and würde after 'Sollte …')."
+    ),
+    MockSection.SPRACHBAUSTEINE_2: (
+        " The words of the bank are already inflected to fit their gap, so the context (meaning, collocation, "
+        "government, logic of the text) decides: prepositions, Nomen-Verb-Verbindungen, verbs, adjectives and "
+        "adverbs. At least three gaps ask for a preposition and at least three for a verb or adjective that has "
+        "a near-synonym in the bank."
+    ),
+    MockSection.HOEREN_1: (
+        " The statement paraphrases the news item with synonyms or another sentence structure (passive for "
+        "active, 'so viele wie noch nie' for 'neuer Rekordwert'). A falsch statement sounds close to the item and "
+        "differs in one decisive point: whether something has happened or is only planned, whom it concerns, or "
+        "how far it reaches; never the plain opposite."
+    ),
+    MockSection.HOEREN_2: (
+        " The interview is one connected conversation (Moderator and one expert); the statements are in the "
+        "order of the conversation. A falsch statement is partly right: the right fact with the wrong person, "
+        "time, degree or reason, or an exaggeration (dauerhaft, immer, alle). One or two statements concern the "
+        "guest's attitude and must be inferred."
+    ),
+    MockSection.HOEREN_3: (
+        " Each clip is an everyday message (Durchsage, Anrufbeantworter, Radiotipp) with a change or a "
+        "condition (a delay, a moved appointment, a part of a building that closes earlier) and a second detail "
+        "that distracts. A falsch statement takes the change for the whole (the whole museum closes), names "
+        "the old time or mixes up the two details."
+    ),
+}
+
+
+def _b2_extra(section: MockSection, level: ExamLevel) -> str:
+    return _B2_EXTRA.get(section, "") if level is ExamLevel.B2 else ""
 
 
 def _schreiben_rules(level: ExamLevel, spec: Any) -> str:
@@ -165,7 +262,9 @@ def generation_prompt(
     no_match: int,
     today: date,
     context: PaperContext | None = None,
+    traps: bool = True,
 ) -> str:
+    """``traps=False``: the Teil without what telc B2 adds to make wrong answers tempting."""
     spec = SECTIONS[section]
     numbers = item_numbers(section)
     numbering = f" Items are numbered {numbers.start}–{numbers.stop - 1} in array order." if spec["items"] else ""
@@ -180,7 +279,7 @@ def generation_prompt(
         "Never copy published exam material. Do not number items yourself.\n"
         f"Today is {today:%d.%m.%Y}. Never state a plan, deadline or forecast for a year before {today.year}; "
         "prefer relative time (\"nächstes Jahr\", \"bis Ende des Jahres\", \"ab Herbst\").\n"
-        f"Task rules: {_rules(section, level, no_match)}\n"
+        f"Task rules: {_rules(section, level, no_match, traps)}\n"
         f"{variety}"
         f"Every explanation: one or two sentences in {notes}, quoting the German words that decide the "
         "answer and giving the actual reason in this sentence. Never reject an option with a rule the sentence "

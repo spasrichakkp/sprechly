@@ -1,0 +1,158 @@
+/* "Mit Mira sprechen": the speaking stage (start, topic, help) beside the conversation. */
+
+#pane-conversation { min-height: 0; gap: 16px; }
+
+/* ── Speaking stage ─────────────────────────────────────── */
+.live-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--m-line);
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 50% -10%, color-mix(in srgb, var(--m-brand) 13%, transparent), transparent 52%), var(--m-panel);
+  scrollbar-color: var(--m-line) transparent;
+  scrollbar-width: thin;
+}
+.live-panel > * { flex: 0 0 auto; }
+.live-eyebrow { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--m-muted); font-size: 11px; font-weight: 600; }
+.live-nav-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--m-green); box-shadow: 0 0 0 3px var(--m-green-bg); }
+
+.live-stage { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.live-stage > .voice-presence { min-height: 150px; }
+.live-stage .voice-orb-halo, .live-stage .voice-orb { width: 112px; height: 112px; }
+.live-stage .voice-orb > span { width: 48px; height: 48px; font-size: 28px; }
+.live-status-row { display: flex; min-height: 24px; align-items: center; justify-content: center; gap: 10px; }
+#live-status { color: var(--m-text); font-size: 17px; font-weight: 620; letter-spacing: -.02em; }
+.live-panel[data-state="listening"] #live-status { color: var(--m-green); }
+.live-panel[data-state="speaking"] #live-status { color: var(--m-brand); }
+.live-panel[data-state="error"] #live-status { color: var(--m-red); }
+.live-mic-level { --level: 0; display: none; height: 20px; align-items: center; gap: 3px; }
+.live-call-active .live-mic-level { display: flex; }
+.live-mic-level span { width: 3px; height: calc(4px + var(--level) * 16px); border-radius: 3px; background: var(--m-green); transition: height 60ms; }
+.live-mic-level span:nth-child(2n) { height: calc(4px + var(--level) * 11px); }
+.live-detail { max-width: 36ch; margin: 0; color: var(--m-muted); font-size: 12px; line-height: 1.55; }
+
+.live-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.btn-live-primary, .btn-live-secondary { min-height: 38px; padding: 8px 14px; border: 1px solid var(--m-line); border-radius: 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: transform .15s ease, background .15s ease, border-color .15s ease; }
+.btn-live-primary { width: 100%; min-height: 52px; border-color: var(--m-brand); background: var(--m-brand); color: var(--m-panel); font-size: 15px; box-shadow: 0 10px 24px color-mix(in srgb, var(--m-brand) 24%, transparent); }
+.btn-live-primary:hover:not(:disabled) { transform: translateY(-1px); background: var(--m-brand-strong); }
+.live-call-active .btn-live-primary { border-color: color-mix(in srgb, var(--m-red) 55%, var(--m-line)); background: color-mix(in srgb, var(--m-red) 14%, var(--m-panel)); box-shadow: none; color: var(--m-red); }
+.btn-live-secondary { flex: 1; background: var(--m-panel); color: var(--m-muted); }
+.btn-live-secondary:hover:not(:disabled) { border-color: var(--m-brand); color: var(--m-text); }
+#btn-live-mute:disabled, #btn-live-interrupt:disabled, .voice-playback-control:disabled,
+.live-call-active .voice-playback-control { display: none; }
+
+.live-section-title { margin: 0 0 8px; padding: 0; color: var(--m-subtle); font-size: 11px; font-weight: 650; }
+.live-topic { min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--m-line); }
+.live-topic legend { float: left; width: 100%; }
+.topic-chips { display: flex; clear: left; flex-wrap: wrap; gap: 7px; }
+.topic-chip { max-width: 100%; min-height: 34px; overflow: hidden; padding: 6px 12px; border: 1px solid var(--m-line); border-radius: 999px; background: var(--m-panel); color: var(--m-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.topic-chip[hidden] { display: none; }
+.topic-chip:hover:not(:disabled) { border-color: var(--m-brand); color: var(--m-text); }
+.topic-chip[aria-pressed="true"] { border-color: var(--m-brand); background: var(--m-tint); color: var(--m-brand); font-weight: 650; }
+.topic-chip-more { border-style: dashed; }
+.topic-chip:disabled { cursor: not-allowed; }
+
+/* Before a call: topic, ideas to start with, settings. During a call only what helps
+   to keep talking: the controls above and phrases to carry on with. */
+.live-phrases, .live-call-active :is(.live-topic, .live-starters, .live-options) { display: none; }
+.live-call-active .live-phrases { display: block; }
+.live-help { padding-top: 14px; border-top: 1px solid var(--m-line); }
+.starter-list { display: grid; gap: 7px; }
+.starter { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 13px; border: 1px solid var(--m-line); border-radius: 11px; background: var(--m-soft); color: var(--m-text); font-size: 12px; text-align: left; cursor: pointer; transition: transform .15s ease, border-color .15s ease; }
+.starter::after { color: var(--m-brand); content: "→"; }
+.starter:hover { transform: translateX(2px); border-color: var(--m-brand); }
+.phrase-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.phrase-list li { padding: 8px 12px; border-radius: 10px; background: var(--m-soft); color: var(--m-text); font-size: 13px; }
+
+.live-options { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--m-line); color: var(--m-muted); font-size: 12px; }
+.live-settings-link { padding: 2px 0; border: 0; background: none; color: var(--m-brand); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.live-settings-link:hover { text-decoration: underline; }
+.live-privacy { margin: 8px 0 0; color: var(--m-subtle); font-size: 10px; line-height: 1.55; }
+#live-latency { display: block; font-variant-numeric: tabular-nums; }
+
+/* ── Conversation ───────────────────────────────────────── */
+.live-workspace-split { display: grid; min-height: 0; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow: hidden; }
+.live-convo-column { display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; padding: 14px 18px 13px; border: 1px solid var(--m-line); border-radius: 18px; background: var(--m-panel); }
+.live-scratchpad-column { min-width: 0; min-height: 300px; overflow: hidden; border: 1px solid var(--m-line); border-radius: 18px; background: var(--m-panel); }
+.convo-header { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0; padding: 0 0 11px; border-bottom: 1px solid var(--m-line); }
+.convo-header h2 { margin: 0; color: var(--m-text); font-size: 15px; font-weight: 620; }
+.convo-header-controls { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
+.convo-mode-select { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--m-line); border-radius: 9px; background: var(--m-soft); }
+.mode-btn { min-height: 28px; padding: 5px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--m-muted); font-size: 11px; cursor: pointer; }
+.mode-btn.active { background: var(--m-panel); color: var(--m-brand); box-shadow: 0 1px 4px var(--m-shadow); }
+.live-call-active #btn-mic, .live-call-active .msg-audio-actions { display: none; }
+
+.chat-history { display: block; min-height: 150px; flex: 1 1 auto; margin: 0; padding: 14px 8px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: var(--m-line) transparent; scrollbar-gutter: stable; }
+.msg-row { max-width: min(86%, 680px); margin: 0 0 16px; }
+.msg-sender { display: block; margin: 0 0 4px 2px; color: var(--m-subtle); font-size: 10px; font-weight: 650; letter-spacing: .02em; }
+.msg-row .msg-bubble { padding: 11px 15px; border: 1px solid var(--m-line); border-radius: 5px 16px 16px 16px; background: var(--m-bg); color: var(--m-text) !important; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.msg-row.user { margin-left: auto; }
+.msg-row.user .msg-sender { text-align: right; }
+.msg-row.user .msg-bubble { border-color: color-mix(in srgb, var(--m-brand) 26%, var(--m-line)); border-radius: 16px 5px 16px 16px; background: var(--m-tint); }
+.live-transcript .msg-bubble { white-space: pre-wrap; }
+
+/* The correction strip under a spoken sentence: quiet, one better version and why. */
+.msg-better { display: block; width: fit-content; max-width: 100%; margin: 5px 0 0 auto; padding: 6px 11px; border: 0; border-left: 2px solid color-mix(in srgb, var(--m-green) 65%, transparent); border-radius: 3px 9px 9px 3px; background: color-mix(in srgb, var(--m-green) 7%, transparent); color: var(--m-muted); font-size: 12.5px; line-height: 1.5; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.msg-better:hover { background: color-mix(in srgb, var(--m-green) 15%, transparent); }
+.msg-better-label { color: var(--m-green); font-weight: 650; }
+.msg-better-text { color: var(--m-text); }
+.msg-better-why { display: block; color: var(--m-subtle); font-size: 11px; }
+
+.chat-jump { position: relative; z-index: 2; align-self: center; margin: -40px 0 6px; padding: 6px 14px; border: 1px solid var(--m-brand); border-radius: 999px; background: var(--m-panel-raised); box-shadow: var(--m-shadow); color: var(--m-brand); font-size: 11px; font-weight: 650; cursor: pointer; }
+.chat-jump[hidden] { display: none; }
+.chat-input-bar { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-top: 6px; padding: 7px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-bg); }
+.chat-input-bar:focus-within { border-color: var(--m-brand); }
+.chat-input-bar input { min-width: 0; flex: 1; padding: 6px 8px; border: 0; background: transparent; color: var(--m-text); font-size: 13px; outline: 0; }
+.chat-input-bar input:focus-visible { outline: 0; }
+
+/* Narrow: stage first, then the conversation; the page scrolls. */
+@media (max-width: 1024px) {
+  #pane-conversation { overflow: visible; }
+  .live-workspace-split { flex: 0 0 auto; overflow: visible; }
+  .live-convo-column { overflow: visible; }
+  .chat-history { min-height: 240px; max-height: min(60dvh, 560px); flex: 0 1 auto; }
+  .live-scratchpad-column { min-height: 400px; }
+  .live-stage { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; column-gap: 16px; text-align: left; }
+  .live-stage > .voice-presence { grid-row: span 2; min-width: 96px; min-height: 96px; }
+  .live-stage .voice-orb-halo, .live-stage .voice-orb { width: 76px; height: 76px; }
+  .live-stage .voice-orb > span { width: 36px; height: 36px; font-size: 21px; }
+  .live-stage .voice-orb-caption { display: none; }
+  .live-status-row { align-self: end; justify-content: flex-start; }
+  .live-detail { align-self: start; }
+  .starter-list { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .live-options { margin-top: 0; }
+}
+@media (max-width: 760px) {
+  .live-panel { gap: 13px; padding: 15px; }
+  .phrase-list { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .phrase-list li { flex: none; }
+  .live-convo-column { min-height: 460px; padding: 12px 10px 10px; }
+  .msg-row { max-width: 94%; }
+}
+
+/* Wide enough for both: the stage keeps a steady width, the conversation gets the rest. */
+@media (min-width: 1025px) {
+  #pane-conversation.active { display: grid; grid-template-columns: minmax(290px, 340px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; padding: 20px clamp(18px, 2vw, 30px); }
+  #pane-conversation > .live-panel { overflow-y: auto; }
+  .live-workspace-split { grid-auto-rows: minmax(0, 1fr); }
+}
+/* Room for both: an open Live-Tafel sits beside the conversation (a closed one takes no cell). */
+@media (min-width: 1280px) {
+  .live-workspace-split { grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; grid-template-rows: minmax(0, 1fr); }
+}
+/* Short laptop screens: a smaller orb and side-by-side ideas keep the stage in view. */
+@media (min-width: 1025px) and (max-height: 860px) {
+  .live-panel { gap: 12px; padding: 16px; }
+  .live-stage > .voice-presence { min-height: 108px; }
+  .live-stage .voice-orb-halo, .live-stage .voice-orb { width: 80px; height: 80px; }
+  .live-stage .voice-orb > span { width: 36px; height: 36px; font-size: 21px; }
+  .live-stage .voice-orb-caption { display: none; }
+  .btn-live-primary { min-height: 44px; }
+  .starter-list { display: flex; flex-wrap: wrap; }
+  .starter { min-height: 34px; }
+}

@@ -11,10 +11,16 @@ export const socketEvents = {
       this.ready(event);
       return;
     }
+    if (String(event.type).startsWith('brick_')) {
+      // Like corrections never stale: it belongs to a finished spoken turn.
+      this.app?.bausteine?.handleLiveEvent(event);
+      return;
+    }
     if (event.type === 'learner_correction') {
       // Never stale: it belongs to a finished learner sentence even if a newer turn began.
       this.app?.handleLearnerCorrection?.(event.correction, {
         row: this.rows.get(`user-${event.turn_id}`)?.element || null,
+        strip: true,
       });
       return;
     }
@@ -106,9 +112,7 @@ export const socketEvents = {
           this.transport = 'openrouter';
           if (this.provider) this.provider.value = 'openrouter';
           this.setStatus('connecting', 'Wechsle automatisch zu OpenRouter Audio…');
-          const scenario = document.getElementById('live-topic')?.value === 'current'
-            ? this.app.currentScenarioId : 'free_conversation';
-          this.connectLiveSocket('openrouter', scenario, this.generation);
+          this.connectLiveSocket('openrouter', this.app.activeTopicId(), this.generation);
           return;
         }
         this.fail(event.message);

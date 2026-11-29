@@ -50,6 +50,7 @@ def round_summary(row: MiraExamSession, turns: list[ExamSessionTurn]) -> dict:
         "topic_title": row.topic_title,
         "status": row.status,
         "report_id": row.report_id,
+        "exam_id": row.exam_id,
         "revision": row.revision,
         "started_at": row.started_at,
         "ended_at": row.ended_at,
@@ -81,6 +82,7 @@ async def upsert_round(db: AsyncSession, user_id: int, session_id: str, data: Ex
     if row.status is None or STATUS_RANK[data.status] >= STATUS_RANK[row.status]:
         row.status = data.status
     row.report_id = data.report_id or row.report_id
+    row.exam_id = data.exam_id or row.exam_id
     row.revision = data.revision
     row.started_at = to_naive_utc(data.started_at) or row.started_at
     row.ended_at = to_naive_utc(data.ended_at) or row.ended_at
@@ -111,14 +113,17 @@ async def round_detail(db: AsyncSession, user_id: int, session_id: str) -> dict:
 async def check_round_for_tafel(
     db: AsyncSession, user_id: int, session_id: str, data: RoundTafelRequest
 ) -> list[dict[str, Any]]:
-    """Put the mistakes of a finished round on the Tafel, sentence by sentence (a retry returns the saved cards)."""
+    """Put the corrections of a finished round on the Tafel, turn by turn (a retry returns the saved cards)."""
     if not ROUND_ID_PATTERN.match(session_id):
         raise InvalidInputError("Invalid practice round id")
+    row = await rounds_repo.get_round(db, user_id, session_id)
     extra_session = {"tafel_session_id": data.tafel_session_id} if data.tafel_session_id else {}
     return await check_learner_sentences(
         db,
         user_id=user_id,
         scenario_id=f"b1_teil{data.teil}",
+        spoken=True,
+        level=(row.level or ExamLevel.B1) if row else None,  # not saved yet: the current level
         sentences=[
             (
                 f"learner-correction-b1-{session_id}-{turn.turn_index}-{index}",

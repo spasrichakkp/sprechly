@@ -9,6 +9,7 @@ export const examCall = {
       this.examStatusLabel.textContent = MISSING_KEY_HINT;
       return;
     }
+    this.setView('practice');
     this.isTargetCoaching = Boolean(guidedTarget);
     this.coachingTarget = guidedTarget;
     this.coachedPracticeSaved = false;
@@ -27,10 +28,11 @@ export const examCall = {
     this.hasConnected = false;
     this.reconnecting = false;
     this.reconnectAttempts = 0;
+    this.resetFullCourse();
     this.createPracticeSession();
     this.coachingTranscriptStartIndex = this.sessionTranscriptStartIndex;
     this.resetExamStage();
-    this.awaitingOpening = this.whoStarts === 'mira';
+    this.awaitingOpening = this.whoStarts === 'mira' || this.scriptedRound();
     // Pipecat's synthetic Mira opener is tagged turn 0; accept it before the first learner turn.
     this.currentTurnId = 0;
     this.isMuted = false;
@@ -117,10 +119,11 @@ export const examCall = {
         exam_topic: this.isTargetCoaching ? 'Gezieltes Korrekturtraining' : this.getCurrentTopicTitle(),
         exam_level: this.level,
         pace: 'patient',
-        who_starts: this.isTargetCoaching ? 'mira' : this.hasConnected ? 'user' : (this.whoStarts || 'mira'),
+        who_starts: this.isTargetCoaching ? 'mira' : this.hasConnected ? 'user' : this.scriptedRound() ? 'mira' : (this.whoStarts || 'mira'),
         resume_session: this.hasConnected,
         initial_turn_id: this.currentTurnId,
       };
+      if (this.fullExamRunning()) start.exam_full_topics = this.fullTopicTitles();
       if (this.isTargetCoaching && this.coachingTarget) {
         start.guided_target = {
           id: this.coachingTarget.id,
@@ -131,6 +134,7 @@ export const examCall = {
         };
       }
       if (this.hasConnected) start.conversation_history = this.getRecentSessionHistory();
+      if (this.hasConnected && this.scriptedRound()) start.exam_step = this.examStep;
       if (this.hasConnected && this.examStage) {
         start.exam_stage = this.examStage;
         start.exam_stage_elapsed = Math.max(0, (Date.now() - this.examStageStartedAt) / 1000);
@@ -233,7 +237,7 @@ export const examCall = {
       levelFill.style.width = Math.min(100, Math.round(rms * 350)) + '%';
     }
     this.socket.send(
-      (this.isMuted || this.timerClosingInput || this.awaitingOpening || this.partnerPresenting)
+      (this.isMuted || this.timerClosingInput || this.awaitingOpening || this.partnerPresenting || this.announcing || this.cutOff)
         ? new ArrayBuffer(pcm.byteLength)
         : pcm
     );

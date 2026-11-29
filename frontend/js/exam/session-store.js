@@ -4,7 +4,9 @@ export const sessionStore = {
   saveTranscriptsToStorage() {
     if (this.currentSession) this.currentSession.revision = (this.currentSession.revision || 0) + 1;
     this.writeLocalSessionCache();
-    if (this.currentSession) this.queueSessionSync(this.currentSession);
+    // The warm-up of a full exam is saved with the exam, every other round on its own.
+    if (this.currentSession?.warmup) this.queueOralRecordSync();
+    else if (this.currentSession) this.queueSessionSync(this.currentSession);
   },
 
   isSessionSynced(session) {
@@ -63,6 +65,7 @@ export const sessionStore = {
       topic_title: String(session.topicTitle || '').slice(0, 255),
       status: session.legacy ? 'archived' : (session.status || 'running'),
       report_id: session.reportId || null,
+      exam_id: session.examId || null,
       revision: session.revision || 1,
       started_at: session.startedAt || null,
       ended_at: session.endedAt || null,
@@ -73,13 +76,14 @@ export const sessionStore = {
         timeFormatted: turn.timeFormatted || null,
         turn_index: Number(turn.turn_index) || index + 1,
         edited: Boolean(turn.edited),
-        coached: Boolean(turn.coached)
+        coached: Boolean(turn.coached),
+        speaker: turn.speaker === 'examiner' ? 'examiner' : null
       }))
     };
   },
 
   queueSessionSync(session, delayMs = null) {
-    if (!session?.id || !Array.isArray(session.turns) || !this.hasLearnerTurn(session)) return;
+    if (!session?.id || session.warmup || !Array.isArray(session.turns) || !this.hasLearnerTurn(session)) return;
     const delay = delayMs ?? (session.status === 'running' ? 800 : 0);
     clearTimeout(this.sessionSyncTimers.get(session.id));
     this.sessionSyncTimers.set(session.id, setTimeout(() => {
@@ -89,7 +93,7 @@ export const sessionStore = {
   },
 
   async syncSession(session, { keepalive = false, attempt = 0 } = {}) {
-    if (!session?.id || !Array.isArray(session.turns) || this.isSessionSynced(session)) return true;
+    if (!session?.id || session.warmup || !Array.isArray(session.turns) || this.isSessionSynced(session)) return true;
     if (!this.hasLearnerTurn(session)) return true; // nothing worth keeping yet
     if (this.sessionSyncInFlight.has(session.id)) {
       this.sessionSyncInFlight.set(session.id, 'again');
@@ -158,6 +162,7 @@ export const sessionStore = {
       endedAt: summary.ended_at ? `${String(summary.ended_at).replace(/Z$/, '')}Z` : null,
       status: summary.legacy ? 'archived' : summary.status,
       reportId: summary.report_id || null,
+      examId: summary.exam_id || null,
       revision: summary.revision,
       syncedRevision: summary.revision,
       turnCount: summary.turn_count || 0,
@@ -242,7 +247,11 @@ export const sessionStore = {
 
   updatePracticeRoundCount() {
     const count = document.getElementById('exam-session-count');
-    if (count) count.textContent = `${this.practiceRoundCount} ${this.practiceRoundCount === 1 ? 'Gesprächsrunde' : 'Gesprächsrunden'}`;
+    if (count) {
+      count.textContent = String(this.practiceRoundCount);
+      count.title = `${this.practiceRoundCount} ${this.practiceRoundCount === 1 ? 'Gesprächsrunde' : 'Gesprächsrunden'}`;
+    }
+    this.renderTeilCards();
   },
 
   createPracticeSession() {
@@ -262,9 +271,13 @@ export const sessionStore = {
       revision: 0,
       turns: []
     };
-    this.practiceSessions.push(session);
+    if (this.fullExamRunning()) session.examId = this.full.id;
+    // The warm-up of the full exam is not a rated round: it is kept with the exam.
+    if (this.fullExamRunning() && !this.full.part) {
+      session.warmup = true;
+      this.oralRecord.warmup = session;
+    } else this.practiceSessions.push(session);
     this.currentSession = session;
-    this.viewingSession = null;
     // Earlier rounds are kept in their own session; the working transcript starts empty.
     this.transcriptTurnsByTeil[this.activeTeil] = [];
     this.sessionTranscriptStartIndex = 0;
@@ -276,7 +289,6 @@ export const sessionStore = {
   },
 
   getVisibleTranscript() {
-    if (this.viewingSession) return this.viewingSession.turns || [];
     if (this.currentSession?.teil === this.activeTeil) return this.currentSession.turns || [];
     return [];
   },

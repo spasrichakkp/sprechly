@@ -4,7 +4,6 @@
  * - Voice-only Mira presence and German speech
  * - Push-to-Talk Speech Recognition & TTS
  * - Conversation & Roleplay with 3 Correction Modes
- * - Structured B1 Berlin Housing Lesson with 3-Step Hint Ladder
  * - SM-2 Spaced Repetition Mistake Notebook
  * - DSGVO Profile Export & Reset
  */
@@ -15,6 +14,7 @@ import { MiraLiveConversation } from './live-conversation.js';
 import { MiraB1ExamController } from './b1-exam.js';
 import { MiraSatzmaschine } from './satzmaschine.js';
 import { MiraMockExam } from './mock-exam.js';
+import { MiraBausteine } from './bausteine.js';
 import { escapeHTML } from './shared/html.js';
 import { adoptAccountStorage, loadAccount, redirectOn401 } from './shared/account.js';
 import { installMethods } from './shared/methods.js';
@@ -24,11 +24,12 @@ import { scenarios } from './app/scenarios.js';
 import { chat } from './app/chat.js';
 import { chatMessages } from './app/chat-messages.js';
 import { chatHistory } from './app/chat-history.js';
-import { lesson } from './app/lesson.js';
+import { talkHelp } from './app/talk-help.js';
 import { review } from './app/review.js';
 import { settings } from './app/settings.js';
 import { theme } from './app/theme.js';
 import { account } from './app/account.js';
+import { today } from './app/today.js';
 
 class MiraApp {
   constructor() {
@@ -39,6 +40,8 @@ class MiraApp {
     this.correctionMode = localStorage.getItem('mira_conversation_mode') === 'guided_practice'
       ? 'guided_practice' : 'conversation';
     this.currentScenarioId = 'flat_hunting';
+    // Free conversation until the learner picks the situation (topic chips).
+    this.useScenarioTopic = false;
     // 'B1' or 'B2': the exam the whole app trains for (header switch, stored on the server).
     this.examLevel = 'B1';
     this.cefrLevel = 'A2';
@@ -57,12 +60,8 @@ class MiraApp {
     this.chatHistory = [];
     this.currentConversationId = null;
     this.savedConversations = [];
-    this.currentLesson = null;
-    this.currentExerciseIndex = 0;
-    this.currentHintStep = 0; // 0, 1, 2, 3
     this.dueCards = [];
     this.currentCardIndex = 0;
-    this.selectedExerciseOption = null;
 
     // Elements
     this.chatHistoryEl = document.getElementById('chat-history');
@@ -70,17 +69,6 @@ class MiraApp {
     this.btnSend = document.getElementById('btn-send');
     this.btnStop = document.getElementById('btn-stop-speech');
     this.btnReplay = document.getElementById('btn-replay-speech');
-
-    // Hint Ladder Elements
-    this.btnRequestHint = document.getElementById('btn-request-hint');
-    this.hintLadderBox = document.getElementById('hint-ladder-box');
-    this.hintLevelSpan = document.getElementById('hint-current-level');
-    this.hintStep1 = document.getElementById('hint-step-1');
-    this.hintStep1Text = document.getElementById('hint-step-1-text');
-    this.hintStep2 = document.getElementById('hint-step-2');
-    this.hintStep2Text = document.getElementById('hint-step-2-text');
-    this.hintStep3 = document.getElementById('hint-step-3');
-    this.hintStep3Text = document.getElementById('hint-step-3-text');
 
     // Flashcard Elements
     this.flashcardStage = document.getElementById('flashcard-stage');
@@ -95,15 +83,16 @@ class MiraApp {
     console.log("[MiraApp] Initializing Mira AI Teacher application...");
     this.bindNavigation();
     this.bindChatEvents();
-    this.bindLessonEvents();
+    this.bindTalkHelp();
     this.bindSRSEvents();
+    this.bindTodayEvents();
     this.bindSettingsEvents();
     this.bindThemeEvents();
     this.bindAccountEvents();
     this.renderAccount();
     this.bindExamLevelEvents();
-    // The exam module, scenarios and lesson all follow the stored level, and every
-    // greeting uses the learner's name: load both first.
+    // The exam module and scenarios follow the stored level, and every greeting uses
+    // the learner's name: load both first.
     await Promise.allSettled([this.loadExamLevel(), this.loadProfileData()]);
     this.live = new MiraLiveConversation(this);
     this.exam = new MiraB1ExamController(this);
@@ -121,6 +110,8 @@ class MiraApp {
     } catch (err) {
       console.warn('[MiraApp] Modelltest initialization failed:', err);
     }
+    // Bausteine: no network until its tab opens.
+    this.bausteine = new MiraBausteine(document.getElementById('bausteine'), this);
     await this.exam.init();
 
     // Initialize Miro-style interactive whiteboard
@@ -161,11 +152,11 @@ class MiraApp {
     }, { once: true, capture: true });
     await this.voice.init();
 
-    // Load active scenario, initial lesson, SRS data, and profile
+    // Load active scenario, SRS data, today's plan and the history
     await this.loadActiveScenario();
     await Promise.allSettled([
-      this.loadLesson(),
       this.loadSRSData(),
+      this.loadToday(),
       this.initializeMiraHistory(),
     ]);
   }
@@ -180,7 +171,7 @@ class MiraApp {
   }
 }
 
-installMethods(MiraApp, navigation, liveTafel, scenarios, chat, chatMessages, chatHistory, lesson, review, settings, theme, account);
+installMethods(MiraApp, navigation, liveTafel, scenarios, chat, chatMessages, chatHistory, talkHelp, review, settings, theme, account, today);
 
 // Instantiate on DOM load, once the login is confirmed: the controllers read this
 // account's browser cache in their constructors.

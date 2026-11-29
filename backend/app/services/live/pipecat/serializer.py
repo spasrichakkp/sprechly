@@ -4,7 +4,7 @@ import asyncio
 import base64
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -110,6 +110,10 @@ class MiraWebsocketFrameSerializer(FrameSerializer):
         self.on_response: Callable[[str], None] | None = None
         # Called when the browser ends the round ("Prüfung beenden", timer).
         self.on_finish: Callable[[], None] | None = None
+        # Called when the learner presses "Ich bin fertig" in a scripted practice round.
+        self.on_step_done: Callable[[], Awaitable[None]] | None = None
+        # Full exam: the browser waited a long while for the learner to speak.
+        self.on_stall: Callable[[], Awaitable[None]] | None = None
         self.session_id = session_id or uuid4().hex[:12]
         self._response_started_at: dict[int, float] = {}
         self._response_audio_stats: dict[int, dict[str, int]] = {}
@@ -232,6 +236,14 @@ class MiraWebsocketFrameSerializer(FrameSerializer):
                 if kind == "finish":
                     if self.on_finish:
                         self.on_finish()
+                    return None
+                if kind == "step_done":
+                    if self.on_step_done:
+                        await self.on_step_done()
+                    return None
+                if kind == "stall":
+                    if self.on_stall:
+                        await self.on_stall()
                     return None
                 if kind == "cancel":
                     await self.begin_turn("turn_cancelled")

@@ -15,10 +15,11 @@ from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair
 
 from app.core.config import settings
+from app.services.bausteine.voice import BrickGoalRelay
 from app.services.learner.identity import DEFAULT_LEARNER_NAME
 from app.services.live.pipecat.board import MiraPedagogyProcessor
 from app.services.live.pipecat.components import call_context, learner_turn_params, mira_llm
-from app.services.live.pipecat.corrections import LearnerCorrectionRelay
+from app.services.live.pipecat.corrections import LearnerCorrectionRelay, last_reply
 from app.services.live.pipecat.limits import LiveCallLimits
 from app.services.live.pipecat.livekit_events import LiveKitEventDispatcher
 from app.services.live.pipecat.stt import (
@@ -54,6 +55,7 @@ class LiveKitCallOptions:
     exam_topic: str | None
     learner_name: str
     openrouter_key: str = field(default="", repr=False)
+    exam_level: str = "B1"
 
 
 def _data_payload(args: tuple[Any, ...], kwargs: dict[str, Any]) -> bytes | None:
@@ -76,8 +78,10 @@ class LiveKitCall:
         on_transcript: Callable[[str, str], Any] | None,
         on_learner_correction: Callable[[dict[str, Any]], Any] | None,
         on_status: Callable[[str], None] | None,
+        brick_goals: BrickGoalRelay | None = None,
     ) -> None:
         self.session_id = session_id
+        self.brick_goals = brick_goals
         self.options = options
         self.on_board_action = on_board_action
         self.on_transcript = on_transcript
@@ -106,6 +110,7 @@ class LiveKitCall:
             on_correction=on_learner_correction,
             enabled=options.exam_topic is None,
             api_key=options.openrouter_key,
+            level=options.exam_level,
         )
         self.dispatcher.current_turn_id = options.initial_turn_id
         self.call_limits = LiveCallLimits(
@@ -122,11 +127,11 @@ class LiveKitCall:
 
     def _build_task(self) -> PipelineTask:
         options = self.options
-        context = call_context(
+        self.context = call_context(
             options.instructions, options.conversation_history, options.resume_session
         )
         user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
-            context, user_params=learner_turn_params(options.pace)
+            self.context, user_params=learner_turn_params(options.pace)
         )
         user_aggregator.event_handler("on_user_turn_started")(self._learner_turn_started)
         user_aggregator.event_handler("on_user_turn_stopped")(self._learner_turn_stopped)
@@ -135,7 +140,7 @@ class LiveKitCall:
             [
                 self.transport.input(),
                 _create_mira_deepgram_stt(
-                    settings.DEEPGRAM_API_KEY, options.exam_topic, options.learner_name
+                    settings.DEEPGRAM_API_KEY, options.exam_topic, options.learner_name, self.session_id
                 ),
                 self.transcription_quality,
                 user_aggregator,
@@ -239,7 +244,9 @@ class LiveKitCall:
         )
         if self.on_transcript:
             await self.on_transcript("user", text)
-        self.learner_corrections.check(text, self.dispatcher.current_turn_id)
+        self.learner_corrections.check(
+            text, self.dispatcher.current_turn_id, spoken=False, said_before=last_reply(self.context)
+        )
         await self.task.queue_frame(
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": text}], run_llm=True)
         )
@@ -259,7 +266,11 @@ class LiveKitCall:
             await self.on_transcript("user", turn.text)
         # Possibly misheard words must never be marked as the learner's mistakes.
         if turn.text and not turn.partly_unsure:
-            self.learner_corrections.check(turn.text, self.dispatcher.current_turn_id)
+            self.learner_corrections.check(
+                turn.text, self.dispatcher.current_turn_id, said_before=last_reply(self.context)
+            )
+            if self.brick_goals:
+                self.brick_goals.heard(turn.text, self.dispatcher.current_turn_id, self.dispatcher.broadcast_event)
         await self.dispatcher.broadcast_event(
             {
                 "type": "user_speech_stop",
@@ -294,6 +305,8 @@ async def run_livekit_session(
     on_status: Callable[[str], None] | None = None,
     learner_name: str = DEFAULT_LEARNER_NAME,
     openrouter_key: str = "",
+    exam_level: str = "B1",
+    brick_goals: BrickGoalRelay | None = None,
 ) -> None:
     """Run an end-to-end LiveKit voice agent session inside a LiveKit room."""
     if LiveKitTransport is None:
@@ -315,6 +328,7 @@ async def run_livekit_session(
         exam_topic=exam_topic,
         learner_name=learner_name,
         openrouter_key=openrouter_key,
+        exam_level=exam_level,
     )
     call = LiveKitCall(
         session_id or uuid4().hex[:12],
@@ -323,5 +337,6 @@ async def run_livekit_session(
         on_transcript=on_transcript,
         on_learner_correction=on_learner_correction,
         on_status=on_status,
+        brick_goals=brick_goals,
     )
     await call.run()

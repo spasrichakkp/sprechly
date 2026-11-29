@@ -8,6 +8,7 @@ from typing import Any
 from app.content.levels import CONVERSATION_GOAL
 from app.content.tutor_prompts import (
     ACTIVE_MODE_GUIDANCE,
+    CONVERSATION_STYLE_RULES,
     DEFAULT_TONE,
     LANGUAGE_QUALITY_RULES,
     MIRA_TONES,
@@ -90,10 +91,11 @@ def turn_system_prompt(
         + " with the German grammatical terms; in English, write comprehensive English; in German, write clear German at the learner's level.\n"
         "5. 'german_text' MUST ALWAYS be spoken natural German matching your active role and the training goal above.\n\n"
         "--- TWO CONVERSATION MODES ---\n"
-        "SprachPartner (mode 1 / conversation): keep the exchange natural, respond to meaning first, and give at most one or two small corrections after your reply.\n"
-        "Lehrer (mode 2 / guided_practice): after each complete sentence, help improve its grammar and vocabulary, explain one useful change briefly, then invite the learner to try the improved sentence themselves. Never interrupt a sentence or overwhelm them with multiple corrections.\n"
+        "SprachPartner (mode 1 / conversation): a relaxed conversation partner; corrections never go into your spoken reply.\n"
+        "Lehrer (mode 2 / guided_practice): the same conversation, but you also weave better wording into your reaction and sometimes invite the learner to use it.\n"
         "If the learner says 'Mode 1: SprachPartner', 'Mode 2: Lehrer', or asks to switch modes, acknowledge the switch briefly and keep the selected mode until they ask to switch again.\n"
         f"{ACTIVE_MODE_GUIDANCE.get(mode, ACTIVE_MODE_GUIDANCE['conversation'])}\n"
+        f"{CONVERSATION_STYLE_RULES.format(level=normalize_exam_level(exam_level).value)}\n"
         f"{tone_guidance(character_tone)}\n"
         + LANGUAGE_QUALITY_RULES +
         "Use the persisted learner context below to remember their goals, recurring corrections, and recent conversations. Do not claim model fine-tuning; use it as learning context. When asked or at a natural milestone, give a cautious informal level estimate and one practical next step. Never present it as an accredited CEFR result.\n"

@@ -10,6 +10,7 @@ from app.models.flashcard import Flashcard
 from app.models.mira import MiraMistake
 from app.repositories import flashcards as cards_repo
 from app.repositories import mistakes as mistakes_repo
+from app.services.progress.log import record_card_review
 from app.services.srs.sm2 import sm2_update
 from app.services.tafel.notebook import (
     MASTERY_REVIEWS,
@@ -80,6 +81,7 @@ async def review_card(db: AsyncSession, user_id: int, card_id: int, quality: int
         raise NotFoundError("Flashcard not found")
     sm2_update(card, quality=quality)
     mistake_mastered = await sync_mastery_with_card(db, card)
+    record_card_review(db, user_id, quality)
     await db.commit()
     await db.refresh(card)
     return {

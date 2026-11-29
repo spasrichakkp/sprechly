@@ -15,6 +15,7 @@ from app.models.user import User
 from app.repositories import conversations as threads
 from app.repositories import mistakes as mistakes_repo
 from app.repositories.learners import get_teacher_config
+from app.services.conversations import without_feedback_template
 
 MAX_PROMPT_CHARS = 4500
 _EXCERPT_INTRO = (
@@ -36,7 +37,8 @@ def next_step(focus_areas: list[str], past_message_count: int) -> str:
 def _excerpts(past_messages: Sequence[tuple[int, str, str, str]]) -> str:
     grouped: dict[int, tuple[str | None, list[tuple[str, str]]]] = {}
     for conversation_id, role, content, title in past_messages:
-        grouped.setdefault(conversation_id, (title, []))[1].append((role, content))
+        shown = content if role == "user" else without_feedback_template(content or "")
+        grouped.setdefault(conversation_id, (title, []))[1].append((role, shown))
     return " || ".join(
         f"{title}: "
         + " | ".join(f"{role}: {content[:180]}" for role, content in messages if content and content.strip())

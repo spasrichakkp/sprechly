@@ -118,7 +118,7 @@ def deterministic_evaluation(req: ExamEvaluationRequest) -> ExamEvaluationRespon
         line_by_line=[line for line, _ in evaluated],
         strengths=_strengths(turns),
         corrections=corrections,
-        recommended_redemittel=level_redemittel(req.exam_level, req.teil),
+        recommended_redemittel=level_redemittel(req.exam_level, req.teil, req.topic_title),
         exam_level=req.exam_level,
         spoken_summary_de=summary_de,
     )

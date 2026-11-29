@@ -1,9 +1,11 @@
-/* Modelltest results (Ergebnisbogen): points per skill against the telc pass mark, then
+/* Schriftliche Prüfung results (Ergebnisbogen): points per skill against the telc pass mark, then
    every item with the learner's answer, the key, why, and the decisive line; the Hören
    transcripts; the Schreiben rating with criteria I–III and quoted corrections. */
 
+import { icon } from '../exam/icons.js';
 import { escapeHTML } from '../shared/html.js';
-import { SECTION_LABELS, formatPoints, percent, scoresBySkill, writingBonuses } from './model.js';
+import { scoreRing } from './home-view.js';
+import { SECTION_LABELS, SKILLS, formatPoints, percent, scoresBySkill, writingBonuses } from './model.js';
 
 const TF = { r: 'richtig', f: 'falsch' };
 
@@ -81,11 +83,11 @@ export const results = {
     this.setExamChrome(false);
     const paper = this.paper;
     const total = paper.total_score ?? paper.sections.reduce((sum, s) => sum + (s.score || 0), 0);
-    const verdict = paper.passed === true ? '<span class="mx-badge mx-badge--pass">bestanden</span>'
-      : paper.passed === false ? '<span class="mx-badge mx-badge--fail">nicht bestanden</span>'
-        : '<span class="mx-badge">Schreiben nicht bewertet</span>';
+    const verdict = paper.passed === true ? 'Bestanden'
+      : paper.passed === false ? 'Noch nicht bestanden' : 'Schreiben nicht bewertet';
     const skills = scoresBySkill(paper).map(skill => `
-      <li class="mx-skill">
+      <li class="mx-skill mx-module--${skill.id}">
+        <span class="mx-ico">${icon(SKILLS.find(entry => entry.id === skill.id).icon)}</span>
         <span>${escapeHTML(skill.title)}</span>
         <span class="mx-bar-track"><span class="mx-bar-fill" style="width:${percent(skill.score, skill.max)}%"></span></span>
         <span class="mx-score">${formatPoints(skill.score)} / ${formatPoints(skill.max)}</span>
@@ -118,10 +120,15 @@ export const results = {
           <div class="mx-bar-title"><span class="mx-kicker">telc Deutsch ${escapeHTML(paper.level)} · Ergebnis</span>
             <strong>${paper.mode === 'full' ? 'Schriftliche Prüfung' : 'Übung'}</strong></div>
         </header>
-        <section class="mx-card mx-summary">
-          <p class="mx-total"><strong>${formatPoints(total)}</strong> von ${formatPoints(paper.max_score)} Punkten
-            <span class="mx-muted">(${percent(total, paper.max_score)} %, bestanden ab ${formatPoints(paper.pass_score)})</span></p>
-          ${verdict}
+        <section class="mx-card mx-summary" data-verdict="${paper.passed === true ? 'passed' : paper.passed === false ? 'failed' : 'open'}">
+          <div class="mx-summary-head">
+            ${scoreRing(total, paper.max_score, paper.passed)}
+            <div>
+              <h3>${verdict}</h3>
+              <p class="mx-total"><strong>${formatPoints(total)}</strong> von ${formatPoints(paper.max_score)} Punkten
+                <span class="mx-muted">(${percent(total, paper.max_score)} %, bestanden ab ${formatPoints(paper.pass_score)})</span></p>
+            </div>
+          </div>
           <div class="mx-total-track" aria-hidden="true">
             <span class="mx-total-fill${paper.passed ? ' is-pass' : ''}" style="width:${percent(total, paper.max_score)}%"></span>
             <span class="mx-pass-mark" style="left:${percent(paper.pass_score, paper.max_score)}%" data-label="${formatPoints(paper.pass_score)}" title="Bestehensgrenze"></span>

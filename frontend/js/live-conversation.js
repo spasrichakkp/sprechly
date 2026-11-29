@@ -1,5 +1,5 @@
 /* Live audio owns its microphone, output, cancellation, and connection lifecycle. */
-import { getMicrophoneStream, populateMicrophoneSelect } from './mic-helper.js';
+import { getMicrophoneStream, populateMicrophoneSelect, preferredMicrophoneId } from './mic-helper.js';
 import { installMethods } from './shared/methods.js';
 import { MISSING_KEY_HINT } from './shared/account.js';
 import { livekitCall } from './live-conversation/livekit.js';
@@ -7,6 +7,36 @@ import { socketCall } from './live-conversation/socket-call.js';
 import { socketEvents } from './live-conversation/socket-events.js';
 import { playback } from './live-conversation/playback.js';
 import { realtimeCall } from './live-conversation/realtime.js';
+
+// Chosen on the settings page: preferences of this browser.
+const PROVIDER_KEY = 'mira_live_provider';
+const PACE_KEY = 'mira_live_pace';
+
+function storedChoice(key) {
+  try {
+    return globalThis.localStorage?.getItem(key) || null;
+  } catch (error) {
+    console.warn('[MiraLive] Saved settings cannot be read:', error);
+    return null;
+  }
+}
+
+/* Show the saved choice (if it still is one of the options) and save every change. */
+function rememberChoice(select, key) {
+  const saved = storedChoice(key);
+  if (saved) {
+    const fallback = select.value;
+    select.value = saved;
+    if (select.value !== saved) select.value = fallback;
+  }
+  select.addEventListener('change', () => {
+    try {
+      globalThis.localStorage?.setItem(key, select.value);
+    } catch (error) {
+      console.warn('[MiraLive] The setting could not be saved:', error);
+    }
+  });
+}
 
 export class MiraLiveConversation {
   constructor(app) {
@@ -52,6 +82,9 @@ export class MiraLiveConversation {
     if (this.micSelect) {
       populateMicrophoneSelect(this.micSelect);
     }
+    rememberChoice(this.provider, PROVIDER_KEY);
+    rememberChoice(this.pace, PACE_KEY);
+    document.getElementById('btn-open-audio-settings')?.addEventListener('click', () => this.openAudioSettings());
     this.button.addEventListener('click', () => {
       if (this.active || this.connecting) this.stop();
       else this.start();
@@ -68,7 +101,7 @@ export class MiraLiveConversation {
       const config = await response.json();
       if (!response.ok) throw new Error(config.detail || 'Live voice is unavailable.');
       this.availability = config;
-      if (config.preferred_provider && this.provider) {
+      if (config.preferred_provider && this.provider && !storedChoice(PROVIDER_KEY)) {
         this.provider.value = config.preferred_provider;
       }
       if (!config.configured) this.detail.textContent = config.message;
@@ -77,14 +110,28 @@ export class MiraLiveConversation {
     }
   }
 
+  openAudioSettings() {
+    this.app.switchTab('settings');
+    document.getElementById('audio-card')?.scrollIntoView?.({ block: 'start' });
+    this.micSelect?.focus?.({ preventScroll: true });
+  }
+
+  // Opening the settings: microphones plugged in or named since the last look.
+  refreshMicrophones() {
+    return populateMicrophoneSelect(this.micSelect, null, preferredMicrophoneId());
+  }
+
   setStatus(state, message) {
     this.status.textContent = message;
     document.getElementById('live-panel').dataset.state = state;
     const voiceState = { listening: 'listening', thinking: 'thinking', speaking: 'speaking' }[state];
     this.app.voice.setState(voiceState || 'idle');
+    this.app.bausteine?.liveStatus(state);
   }
 
-  async start() {
+  // ``opener`` is the learner's first message, sent once the call is ready (topic starters).
+  // ``brickGoals`` makes it a brick call (Bausteine tab): chunk ids Mira steers towards.
+  async start({ opener = null, brickGoals = null } = {}) {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       this.detail.textContent = 'Microphone access requires localhost or HTTPS and a supported browser.';
       return;
@@ -94,6 +141,8 @@ export class MiraLiveConversation {
       return;
     }
     this.app.exam?.stopExamIfRunning?.();
+    this.opener = opener;
+    this.brickGoals = brickGoals?.length ? [...brickGoals] : null;
     const generation = ++this.generation;
     this.connecting = true;
     this.hasConnected = false;
@@ -101,6 +150,8 @@ export class MiraLiveConversation {
     this.reconnectAttemptInFlight = false;
     this.reconnectAttempts = 0;
     this.transport = this.provider.value;
+    // Only Pipecat and LiveKit transcribe on the server, which a brick call needs.
+    if (this.brickGoals && this.transport !== 'livekit') this.transport = 'pipecat';
     this.button.textContent = 'Abbrechen';
     this.provider.disabled = true;
     this.pace.disabled = true;
@@ -117,12 +168,15 @@ export class MiraLiveConversation {
     this.connectTimer = setTimeout(() => this.fail('Connection timed out. Please try again.'), startupTimeout);
     try {
       // Resume in the click gesture; visual presence never blocks audio startup.
+      // Mira plays at the device's own rate, like the replay: a 16 kHz context cuts her voice
+      // off at 8 kHz. Only the microphone is captured at the 16 kHz speech recognition uses.
+      this.audioContext = new AudioContext({ latencyHint: 'interactive' });
       try {
-        this.audioContext = new AudioContext({ sampleRate: 16000, latencyHint: 'interactive' });
+        this.captureContext = new AudioContext({ sampleRate: 16000, latencyHint: 'interactive' });
       } catch (_) {
-        this.audioContext = new AudioContext({ latencyHint: 'interactive' });
+        this.captureContext = new AudioContext({ latencyHint: 'interactive' });
       }
-      await this.audioContext.resume();
+      await Promise.all([this.audioContext.resume(), this.captureContext.resume()]);
       if (generation !== this.generation) return;
 
       const selectedMicId = this.micSelect?.value || null;
@@ -140,8 +194,7 @@ export class MiraLiveConversation {
       this.analyser = this.audioContext.createAnalyser();
       this.analyser.fftSize = 256;
       this.meter = new Float32Array(256);
-      const scenario = document.getElementById('live-topic').value === 'current'
-        ? this.app.currentScenarioId : 'free_conversation';
+      const scenario = this.brickGoals ? 'free_conversation' : this.app.activeTopicId();
       this.connectScenario = scenario;
       if (this.transport === 'livekit') {
         await this.connectLiveKit(scenario, generation);
@@ -284,12 +337,14 @@ export class MiraLiveConversation {
     }
     this.disconnectOutputChain();
     this.audioContext?.close().catch(() => {});
+    this.captureContext?.close().catch(() => {});
     this.microphone = null;
     this.capture = null;
     this.micSource = null;
     this.remoteSource = null;
     this.analyser = null;
     this.audioContext = null;
+    this.captureContext = null;
     this.socket = null;
     this.channel = null;
     this.pc = null;
@@ -306,6 +361,8 @@ export class MiraLiveConversation {
     this.reconnectAttemptInFlight = false;
     this.reconnectAttempts = 0;
     this.idleWarningShown = false;
+    this.opener = null;
+    this.brickGoals = null;
     this.app.speech.isLiveSession = false;
     this.button.textContent = 'Gespräch starten';
     this.muteButton.disabled = true;
@@ -319,6 +376,7 @@ export class MiraLiveConversation {
     document.body.classList.remove('live-call-active');
     this.setStatus('idle', 'Bereit für ein Gespräch');
     this.detail.textContent = 'Dein Mikrofon ist aus. Starte, wenn du bereit bist.';
+    this.app.bausteine?.liveStopped();
   }
 }
 

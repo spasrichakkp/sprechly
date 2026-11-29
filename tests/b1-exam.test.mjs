@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MiraB1ExamController } from '../frontend/js/b1-exam.js';
+import { topicsForFormat } from '../frontend/js/exam/tasks.js';
 
 const mockElements = new Map();
 function mockElement(id) {
@@ -46,8 +47,8 @@ globalThis.fetch = async (url) => {
     return {
       ok: true,
       json: async () => ({
-        "1": { duration_seconds: 120, title: "Teil 1: Kontaktaufnahme" },
-        "2": { duration_seconds: 300, title: "Teil 2: Thema diskutieren" },
+        "1": { duration_seconds: 180, title: "Teil 1: Kontaktaufnahme" },
+        "2": { duration_seconds: 360, title: "Teil 2: Thema diskutieren" },
         "3": { duration_seconds: 360, title: "Teil 3: Gemeinsam planen" }
       })
     };
@@ -69,24 +70,24 @@ function createExamFixture() {
   return { exam, app };
 }
 
-test('MiraB1ExamController initializes with Teil 1 (120s) and Partner Mode', async () => {
+test('MiraB1ExamController initializes with Teil 1 (180s) and Partner Mode', async () => {
   const { exam } = createExamFixture();
   await exam.init();
 
   assert.equal(exam.activeTeil, 1);
   assert.equal(exam.activeMode, 'partner');
-  assert.equal(exam.timerTotal, 120);
-  assert.equal(exam.timerRemaining, 120);
+  assert.equal(exam.timerTotal, 180);
+  assert.equal(exam.timerRemaining, 180);
 });
 
-test('Switching Teil updates duration to 300s for Teil 2 and 360s for Teil 3', async () => {
+test('Switching Teil updates duration to 360s for Teil 2 and Teil 3 (telc: about six minutes each)', async () => {
   const { exam } = createExamFixture();
   await exam.init();
 
   exam.switchTeil(2);
   assert.equal(exam.activeTeil, 2);
-  assert.equal(exam.timerTotal, 300);
-  assert.equal(exam.timerRemaining, 300);
+  assert.equal(exam.timerTotal, 360);
+  assert.equal(exam.timerRemaining, 360);
 
   exam.switchTeil(3);
   assert.equal(exam.activeTeil, 3);
@@ -212,7 +213,7 @@ test('B1 correction card opens the learner sentence and Mira correction on the T
   button.click();
   assert.equal(shownCorrection.original_text, 'Gestern ich habe eingekauft.');
   assert.equal(shownCorrection.corrected_text, 'Gestern habe ich eingekauft.');
-  assert.equal(shownCorrection.source, 'Prüfungstraining · Teil 2');
+  assert.equal(shownCorrection.source, 'Mündliche Prüfung · Teil 2');
 });
 
 test('Scorecard requires evidence for mastery and offers a focused spoken drill', async () => {
@@ -385,7 +386,7 @@ test('B1 legacy transcript is kept as history while the live panel starts empty'
   }
 });
 
-test('B1 history lists saved rounds and can reopen a prior round in read-only view', async () => {
+test('B1 history lists saved rounds and opens one conversation without changing the practice screen', async () => {
   const { exam } = createExamFixture();
   exam.bindDomElements();
   exam.practiceSessions = [{
@@ -402,12 +403,11 @@ test('B1 history lists saved rounds and can reopen a prior round in read-only vi
     globalThis.fetch = nativeFetch;
   }
 
-  assert.match(exam.historyContainer.innerHTML, /1 gestartete Runde/);
-  assert.match(exam.historyContainer.innerHTML, /Runde 2 · Teil 2/);
-  exam.openPracticeSession('round-two');
-  assert.equal(exam.activeTeil, 2);
-  assert.equal(exam.getVisibleTranscript()[0].content, 'Ich fahre oft mit dem Bus.');
-  assert.match(mockElement('exam-transcript-part-tag').textContent, /Runde 2/);
+  assert.match(exam.historyContainer.innerHTML, /<strong>1<\/strong><span>gestartete Runde<\/span>/);
+  assert.match(exam.historyContainer.innerHTML, /Übungsrunde 2[\s\S]*Teil 2[\s\S]*Umwelt und Verkehr/);
+  await exam.openHistory({ roundId: 'round-two' });
+  assert.match(exam.historyContainer.innerHTML, /Zurück zum Verlauf[\s\S]*Das ganze Gespräch[\s\S]*\(Prüfling\)[\s\S]*Ich fahre oft mit dem Bus\./);
+  assert.equal(exam.activeTeil, 1);
 });
 
 globalThis.WebSocket = class {
@@ -534,8 +534,26 @@ test('B1 holds microphone input until Mira’s opening audio has finished',()=>{
   exam.captureFrame({pcm,rms:0.2});
   assert.deepEqual([...new Int16Array(exam.socket.sent[1])],[25,50]);
 });
-test('every round starts its timer after Mira’s opening, not only the first one',()=>{
+test('a partner round follows the telc course: no clock, the server sends the steps',()=>{
   const exam=fixture();
+  exam.switchTeil(2);
+  assert.equal(exam.scriptedRound(),true);
+  exam.isExamRunning=true;exam.startTimer();
+  assert.equal(exam.timerInterval,null);
+  exam.handleLiveEvent({type:'exam_script',steps:['A','B','C'],index:1,finished:false});
+  assert.equal(exam.examTalk,null);
+  assert.equal(exam.timerClock.textContent,'2/3');
+  assert.equal(exam.examStep,1);
+  exam.stopExam();
+  exam.setMode('teacher');
+  assert.equal(exam.scriptedRound(),false);
+  exam.setLevel&&(exam.level='B2');exam.activeMode='partner';exam.activeTeil=1;
+  assert.equal(exam.scriptedRound(),true); // telc allgemein (the default format) is scripted
+  exam.examFormat='eurasia';
+  assert.equal(exam.scriptedRound(),false); // Eurasia Teil 1 has its own examiner stages
+});
+test('every round starts its timer after Mira’s opening, not only the first one',()=>{
+  const exam=fixture();exam.activeMode='teacher';
   for (const teil of [1,2,3]) {
     exam.switchTeil(teil);
     exam.isExamRunning=true;exam.awaitingOpening=true;exam.timerRemaining=exam.timerTotal;
@@ -547,6 +565,17 @@ test('every round starts its timer after Mira’s opening, not only the first on
   exam.isExamRunning=true;exam.startTimer();exam.handleTimeExpired();
   assert.equal(exam.timerInterval,null);
   exam.stopExam();
+});
+test('a talk step shows what to do, the progress and the button that ends it',()=>{
+  const exam=fixture();
+  exam.scriptPanel={innerHTML:'',hidden:true};
+  exam.handleLiveEvent({type:'exam_script',steps:['Dein Vortrag','Mira fragt nach'],index:0,finished:false,
+    hint:'Du beginnst <jetzt>.',talk:{words:12,target:110}});
+  assert.match(exam.scriptPanel.innerHTML,/Jetzt bist du dran[\s\S]*Du beginnst &lt;jetzt&gt;[\s\S]*12 von ca\. 110[\s\S]*data-step-done/);
+  exam.socket=new WebSocket('');exam.connected=true;exam.finishTalk();
+  assert.deepEqual(JSON.parse(exam.socket.sent.at(-1)),{type:'step_done'});
+  exam.handleLiveEvent({type:'exam_script',steps:['Dein Vortrag','Mira fragt nach'],index:1,finished:false,hint:'Antworte.',talk:null});
+  assert.doesNotMatch(exam.scriptPanel.innerHTML,/data-step-done/);
 });
 test('B1 streams silence and muted zero frames; server events own turns',()=>{
   const exam=fixture();exam.socket=new WebSocket('');exam.connected=true;
@@ -822,9 +851,9 @@ test('B1 history merges server rounds, uploads browser-only rounds once and open
     assert.equal(server.turns, null);
     assert.equal(exam.sessionTurnCount(server), 1);
 
-    await exam.openPracticeSession('b1-server');
-    assert.equal(exam.activeTeil, 3);
-    assert.equal(exam.getVisibleTranscript()[0].content, 'Wir kaufen Kuchen.');
+    await exam.openHistory({ roundId: 'b1-server' });
+    assert.equal(server.turns[0].content, 'Wir kaufen Kuchen.');
+    assert.match(exam.historyContainer.innerHTML, /Wir kaufen Kuchen\./);
 
     await exam.syncPracticeSessionsWithServer();
     assert.equal(uploaded.length, 1); // already on the server: not uploaded again
@@ -1120,4 +1149,281 @@ test('The evaluation shows a loader while it runs and an inline retry when it fa
   assert.match(seenWhileLoading, /Mira wertet deine Runde aus/);
   assert.match(exam.scorecardContainer.innerHTML, /data-retry-evaluation/);
   assert.equal(exam.btnEvaluate.disabled, false);
+});
+
+test('B1 Teil 2 groups topics by area, shows the learner card and folds Mira\'s card away', async () => {
+  const { exam } = createExamFixture();
+  await exam.init();
+  const card = (person, text) => ({ person, name: person.split(',')[0], text });
+  exam.topicsData = {
+    2: { duration_seconds: 300, topics: [
+      { id: 'geld', area: 'Arbeit & Geld', title: 'Geld <sparen>?', subpoints: ['Erzähl Mira, was Enrico meint.'],
+        learner_card: card('Enrico Sammer, 34 Jahre, Optiker', 'Ich spare gern.'),
+        partner_card: card('Nicole Streidel, 25 Jahre, Floristin', 'Ich kaufe alles.') },
+      { id: 'stress', area: 'Arbeit & Geld', title: 'Stress', subpoints: [] },
+      { id: 'tanzen', area: 'Freizeit', title: 'Tanzen', subpoints: [] },
+    ] },
+  };
+  exam.switchTeil(2);
+  const html = exam.taskSheetContainer.innerHTML;
+  assert.match(html, /<optgroup label="Arbeit &amp; Geld \(2\)">/);
+  assert.match(html, /<optgroup label="Freizeit \(1\)">/);
+  assert.match(html, /Geld &lt;sparen&gt;\?/); // titles are escaped
+  assert.match(html, /Deine Karte[\s\S]*Enrico Sammer, 34 Jahre, Optiker[\s\S]*Ich spare gern\./);
+  assert.match(html, /<details class="exam-person-card exam-person-card--partner">[\s\S]*Nicole Streidel/);
+  assert.match(html, /3 Themen/);
+
+  exam.pickRandomTopic();
+  assert.notEqual(exam.currentTopicId, 'geld');
+  assert.doesNotMatch(exam.taskSheetContainer.innerHTML, /Deine Karte/); // the other topics have no cards
+});
+
+test('B2 has two oral formats: the switch filters topics and Teil texts, telc rounds are scripted in every Teil', async () => {
+  const { exam } = createExamFixture();
+  await exam.init();
+  exam.level = 'B2';
+  exam.examFormat = 'eurasia';
+  exam.topicsRaw = {
+    1: { title: 'Eurasia 1', duration_seconds: 480, topics: [
+      { id: 'e1', variant: 'eurasia', title: 'Eurasia-Thema', subpoints: [] },
+      { id: 't1', variant: 'telc', title: 'Telc-Erfahrung', subpoints: ['Inhalt'] },
+    ], formats: { eurasia: {}, telc: { title: 'Teil 1: Über Erfahrungen sprechen', duration_seconds: 300 } } },
+    2: { title: 'Eurasia 2', duration_seconds: 180, topics: [
+      { id: 'e2', variant: 'eurasia', title: 'Coffee to Go', subpoints: [] },
+      { id: 't2', variant: 'telc', title: 'Vier-Tage-Woche', situation: 'Text', subpoints: ['Kosten'] },
+    ], formats: { eurasia: {}, telc: { title: 'Teil 2: Diskussion', duration_seconds: 300 } } },
+  };
+  exam.topicsData = topicsForFormat(exam.topicsRaw, 'eurasia');
+  assert.deepEqual(exam.topicsData[1].topics.map(t => t.id), ['e1']);
+  assert.equal(exam.topicsData[1].duration_seconds, 480);
+  assert.equal(exam.scriptedRound(), false); // Eurasia Teil 1 keeps the examiner stages
+
+  exam.setExamFormat('telc');
+  assert.equal(exam.examFormat, 'telc');
+  assert.deepEqual(exam.topicsData[1].topics.map(t => t.id), ['t1']);
+  assert.equal(exam.topicsData[1].title, 'Teil 1: Über Erfahrungen sprechen');
+  assert.equal(exam.topicsData[1].duration_seconds, 300);
+  assert.equal(exam.scriptedRound(), true); // telc: a script from Teil 1 on
+  assert.match(exam.heroPanel.innerHTML, /data-exam-format="telc"[\s\S]*data-exam-format="eurasia"/);
+  assert.match(exam.heroPanel.innerHTML, /exam-format-btn active" data-exam-format="telc"/);
+  assert.match(exam.heroPanel.innerHTML, /Komplette Prüfung starten/);
+
+  exam.switchTeil(2);
+  assert.equal(exam.getCurrentTopicTitle(), 'Vier-Tage-Woche');
+  assert.match(exam.taskSheetContainer.innerHTML, /Kosten/);
+
+  // A saved round is named after the format its task belongs to.
+  assert.equal(exam.teilName(2, 'e2'), 'Eurasia 2');
+  assert.equal(exam.teilName(2, 't2'), 'Diskussion');
+});
+
+test('B1 topics have no formats: topicsForFormat leaves them as they are and no switch is shown', async () => {
+  const { exam } = createExamFixture();
+  await exam.init();
+  const raw = { 1: { duration_seconds: 180, prompts: [] }, 2: { topics: [{ id: 'a', title: 'A', subpoints: [] }] } };
+  assert.equal(topicsForFormat(raw, 'telc')[2], raw[2]);
+  exam.topicsRaw = raw;
+  assert.equal(exam.hasExamFormats(), false);
+  assert.equal(exam.renderFormatSwitch(), '');
+});
+
+function fullExamFixture(){
+  const exam=fixture();
+  exam.level='B2';exam.examFormat='telc';exam.activeMode='partner';
+  const item=(id,title)=>({id,title,subpoints:['Punkt <1>']});
+  exam.topicsData={1:{topics:[item('a','Reise')]},2:{topics:[item('b','Tempolimit')]},3:{tasks:[item('c','Kulturabend')]}};
+  exam.fullPanel={innerHTML:'',hidden:true,parentElement:{dataset:{}}};
+  return exam;
+}
+test('the full exam: preparation hands out all three sheets and keeps the notes',()=>{
+  const exam=fullExamFixture();
+  exam.startFullPreparation(()=>0);
+  assert.equal(exam.full.phase,'prep');
+  assert.equal(exam.fullPanel.parentElement.dataset.full,'prep');
+  assert.match(exam.fullPanel.innerHTML,/20:00[\s\S]*Reise[\s\S]*Punkt &lt;1&gt;[\s\S]*Tempolimit[\s\S]*Kulturabend[\s\S]*exam-full-notes/);
+  exam.leaveFullExam();
+  assert.equal(exam.full,null);
+  assert.equal('full' in exam.fullPanel.parentElement.dataset,false);
+});
+test('the full exam: examiner turns, one saved round per Teil, no warm-up round, then the rating request',()=>{
+  const exam=fullExamFixture();
+  exam.startFullPreparation(()=>0);clearInterval(exam.fullPrepTimer);
+  exam.full.phase='exam';exam.isExamRunning=true;exam.resetFullCourse();
+  const before=exam.practiceSessions.length;
+  exam.createPracticeSession();
+  assert.equal(exam.currentSession.warmup,true);
+  assert.equal(exam.practiceSessions.length,before);
+  exam.handleLiveEvent({type:'exam_script',steps:['A','B'],index:0,finished:false,part:0,segment_seconds_left:75});
+  assert.equal(exam.timerClock.textContent,'01:15');
+  exam.handleLiveEvent({type:'exam_script',steps:['A','B'],index:1,finished:false,part:1,segment_seconds_left:150});
+  exam.handleLiveEvent({type:'examiner',text:'Beginnen wir mit Teil 1.',more:false,data:''});
+  exam.appendTranscript('teacher','Hallo');
+  exam.appendTranscript('user','Meine Reise.');
+  delete exam.ifRenderTranscript;exam.ifRenderTranscript();
+  assert.deepEqual(exam.currentSession.turns.map(t=>t.speaker||t.role),['examiner','teacher','user']);
+  assert.match(exam.transcriptBox.innerHTML,/Prüfer \(Herr Becker\)/);
+  exam.handleLiveEvent({type:'exam_script',steps:['A','B'],index:1,finished:false,part:2,segment_seconds_left:300});
+  const request=exam.fullResultRequest();
+  assert.equal(request.exam_id,exam.full.id);
+  assert.ok(exam.practiceSessions.slice(before).every(s=>s.examId===exam.full.id));
+  assert.equal(exam.serializeSessionForServer(exam.currentSession).exam_id,exam.full.id);
+  assert.deepEqual(request.parts.map(p=>[p.teil,p.topic_title]),[[1,'Reise'],[2,'Tempolimit']]);
+  assert.equal(request.parts[0].turns[0].speaker,'examiner');
+  exam.socket=new WebSocket('');exam.connected=true;
+  exam.renderFullResult({parts:[{teil:1,points:15,criteria:[{name:'Ausdrucksfähigkeit',grade:'B',points:5,comment:'<ok>'}]}],
+    points:45,points_possible:57,max_points:75,pass_points:45,verdict:'passed'});
+  assert.match(exam.scorecardContainer.innerHTML,/45–57 von 75[\s\S]*Bestanden[\s\S]*&lt;ok&gt;[\s\S]*nicht bewertbar/);
+  exam.leaveFullExam();
+});
+
+test('a new part is announced: the signal plays, a banner shows it and the microphone is closed', () => {
+  const exam = fixture();
+  exam.isExamRunning = true; exam.connected = true;
+  exam.socket = new WebSocket('');
+  exam.announceOverlay = { hidden: true, innerHTML: '' };
+  const sources = [];
+  exam.audioContext = {
+    currentTime: 0, state: 'running', destination: {},
+    createGain: () => ({ gain: {}, connect() {} }),
+    createBuffer: (_c, count) => ({ duration: count / 24000, getChannelData: () => new Float32Array(count) }),
+    createBufferSource: () => { const s = { connect() {}, start() {}, disconnect() {}, stop() {} }; sources.push(s); return s; },
+  };
+  exam.handleLiveEvent({ type: 'exam_section', part: 2, title: 'Diskussion <x>', data: 'AAAAAA==' });
+  exam.handleLiveEvent({ type: 'examiner', text: 'Sie haben ja schon einen Text gelesen.', more: false, data: 'AAAAAA==' });
+  assert.equal(exam.speaker, 'announcement');
+  assert.equal(exam.announceOverlay.hidden, false);
+  assert.match(exam.announceOverlay.innerHTML, /Neuer Prüfungsteil[\s\S]*Teil 2[\s\S]*Diskussion &lt;x&gt;/);
+  exam.captureFrame({ pcm: new Int16Array([7, 7]).buffer, rms: 0 });
+  assert.deepEqual(new Int16Array(exam.socket.sent.at(-1)), new Int16Array(2));
+  sources[0].onended(); // the announcement is over: now the examiner speaks
+  assert.equal(exam.speaker, 'examiner');
+  assert.equal(exam.announceOverlay.hidden, true);
+  exam.captureFrame({ pcm: new Int16Array([7, 7]).buffer, rms: 0 });
+  assert.deepEqual(new Int16Array(exam.socket.sent.at(-1)), new Int16Array([7, 7]));
+  sources[1].onended();
+  assert.equal(exam.speaker, '');
+  clearTimeout(exam.responseWatchdogTimer); exam.clearStallTimer();
+});
+
+test('the instruction card says who is speaking', () => {
+  const exam = fixture();
+  exam.examHint = 'Äußern Sie sich zum Text.';
+  assert.match(exam.renderStepNow(), /data-speaker="du"[\s\S]*Jetzt bist du dran/);
+  exam.speaker = 'examiner';
+  assert.match(exam.renderStepNow(), /data-speaker="examiner"[\s\S]*Der Prüfer spricht/);
+});
+
+test('the history shows a full exam with every part and opens each conversation on its own', async () => {
+  const exam = fixture();
+  exam.level = 'B2';
+  const part = (teil, text) => ({
+    id: `part-${teil}`, examId: 'oral-1', level: 'B2', teil, mode: 'partner', topicTitle: `Thema ${teil}`,
+    startedAt: `2026-11-28T10:0${teil}:00.000Z`, status: 'ended', turns: [{ role: 'user', content: text }],
+  });
+  exam.practiceSessions = [part(1, 'Meine Reise.'), part(2, 'Der Text handelt von Arbeit.')];
+  const records = [{
+    id: 'oral-1', started_at: '2026-11-28T10:00:00', revision: 1,
+    warmup: [{ role: 'teacher', content: 'Guten Tag.', speaker: 'examiner' }, { role: 'user', content: 'Ich bin da.' }],
+    result: { points: 30, points_possible: 38, max_points: 75, pass_points: 45, verdict: 'failed', parts: [
+      { teil: 1, spoke: true, points: 15, criteria: [{ name: 'Ausdrucksfähigkeit', grade: 'B', points: 5, comment: 'Klar.' }] },
+    ] },
+  }];
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = async url => ({ ok: true, json: async () => (url.includes('oral-exams') ? records : []) });
+  try {
+    await exam.loadAndRenderHistory();
+    const list = exam.historyContainer.innerHTML;
+    assert.match(list, /Komplette Prüfung[\s\S]*30–38 \/ 75[\s\S]*Aufwärmen[\s\S]*2 Beiträge[\s\S]*Teil 1[\s\S]*15\/21[\s\S]*Teil 2[\s\S]*Teil 3[\s\S]*Ohne Beitrag/);
+    assert.doesNotMatch(list, /data-action="open-round"/); // its parts are not listed a second time
+
+    await exam.openHistory({ examId: 'oral-1', part: 1 });
+    const first = exam.historyContainer.innerHTML;
+    assert.match(first, /history-tabs[\s\S]*Thema 1[\s\S]*Klar\.[\s\S]*Meine Reise\./);
+    assert.doesNotMatch(first, /Der Text handelt/);
+
+    await exam.openHistory({ examId: 'oral-1', part: 0 });
+    assert.match(exam.historyContainer.innerHTML, /Einander kennenlernen[\s\S]*Prüfer \(Herr Becker\)[\s\S]*Guten Tag\.[\s\S]*Ich bin da\./);
+
+    await exam.handleHistoryClick({ target: { closest: selector => (selector === '[data-action]' ? { dataset: { action: 'filter', filter: '2' } } : null) } });
+    assert.match(exam.historyContainer.innerHTML, /Aus einer kompletten Prüfung[\s\S]*Teil 2[\s\S]*Thema 2/);
+    assert.doesNotMatch(exam.historyContainer.innerHTML, /Thema 1/);
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+});
+
+test('a full exam saves its warm-up with the exam once the learner has spoken', async () => {
+  const exam = fullExamFixture();
+  const saved = [];
+  const nativeFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    if (options.method === 'PUT') saved.push([url, JSON.parse(options.body)]);
+    return { ok: true, json: async () => ({}) };
+  };
+  try {
+    exam.startFullPreparation(() => 0); clearInterval(exam.fullPrepTimer);
+    exam.full.phase = 'exam'; exam.isExamRunning = true; exam.resetFullCourse();
+    exam.createPracticeSession();
+    exam.appendTranscript('teacher', 'Willkommen.', 'examiner');
+    await exam.syncOralRecord(exam.oralRecord);
+    assert.equal(saved.length, 0); // only the examiner spoke
+    exam.appendTranscript('user', 'Hallo, ich bin da.');
+    await exam.syncOralRecord(exam.oralRecord);
+    clearTimeout(exam.oralRecord.timer);
+    assert.equal(saved[0][0], `/api/mira/exam/oral-exams/${exam.full.id}`);
+    assert.deepEqual(saved[0][1].warmup.map(turn => turn.content), ['Willkommen.', 'Hallo, ich bin da.']);
+  } finally {
+    globalThis.fetch = nativeFetch;
+    exam.isExamRunning = false;
+    exam.leaveFullExam();
+    clearTimeout(exam.oralRecord.timer);
+  }
+});
+
+test('a finished round leaves no course card; a rating that arrives after leaving stays out of the way', async () => {
+  const exam = fullExamFixture();
+  exam.isExamRunning = true;
+  exam.handleExamScript({ steps: ['A', 'B'], index: 0, finished: false, hint: 'Sprich jetzt.' });
+  assert.equal(exam.scriptPanel.hidden, false);
+  exam.stopExam();
+  assert.equal(exam.scriptPanel.hidden, true);
+  const nativeFetch = globalThis.fetch;
+  let answer;
+  globalThis.fetch = async url => {
+    if (!url.includes('oral-result')) return { ok: true, json: async () => [] };
+    return new Promise(resolve => { answer = resolve; });
+  };
+  try {
+    exam.startFullPreparation(() => 0); clearInterval(exam.fullPrepTimer);
+    exam.full.sessions = { 1: { topicTitle: 'Reise', turns: [{ role: 'user', content: 'Meine Reise.' }] } };
+    const rating = exam.rateFullExam();
+    exam.leaveFullExam();
+    exam.scorecardContainer.innerHTML = '';
+    answer({ ok: false, json: async () => ({ detail: 'zu spät' }) });
+    await rating;
+    assert.equal(exam.scorecardContainer.innerHTML, '');
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+});
+
+test('every examiner line is its own turn; an interruption closes the microphone until the sentence is in', () => {
+  const exam = fullExamFixture();
+  exam.socket = new WebSocket(''); exam.connected = true; exam.isExamRunning = true;
+  exam.playPCM = () => {};
+  const pcm = new Int16Array([25, 50]).buffer;
+  const sent = () => [...new Int16Array(exam.socket.sent.at(-1))];
+
+  exam.handleLiveEvent({ type: 'examiner', text: 'Bitte fangen Sie an.', more: false, cut: false, data: 'AAAA' });
+  exam.handleLiveEvent({ type: 'examiner', text: 'Die Zeit ist um.', more: true, cut: true, data: 'AAAA' });
+  assert.deepEqual(exam.activeTranscript.slice(-2).map(turn => turn.content), ['Bitte fangen Sie an.', 'Die Zeit ist um.']);
+  exam.captureFrame({ pcm, rms: 0.2 });
+  assert.deepEqual(sent(), [0, 0]);
+
+  exam.handleLiveEvent({ type: 'user_speech_stop', turn_id: exam.currentTurnId, text: 'Mein Beitrag', reply_held: true });
+  assert.equal(exam.activeTranscript.at(-1).content, 'Mein Beitrag');
+  assert.doesNotMatch(exam.examStatusLabel.textContent, /Sprich weiter/);
+  exam.captureFrame({ pcm, rms: 0.2 });
+  assert.deepEqual(sent(), [25, 50]);
+  clearTimeout(exam.responseWatchdogTimer);
 });

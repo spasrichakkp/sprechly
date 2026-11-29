@@ -2,13 +2,13 @@
    the page shell of the reader and the "Eigener Satz" dialog that adds sentences later. */
 
 import { escapeHTML } from '../shared/html.js';
-import { appendSentences } from './model.js';
+import { appendSentences, countWords } from './model.js';
 
 export const MAX_CHARS = 120000; // about 15,000 German words (the server counts words exactly)
 export const MAX_WORDS = 15000;
+export const AUTO_ANALYSE_WORDS = 2000; // up to this many new words, the whole text is analysed at once
 export const MAX_SENTENCE_CHARS = 1000;
 
-const countWords = text => (String(text || '').match(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu) || []).length;
 const formatNumber = value => value.toLocaleString('de-DE');
 
 const normalise = text => String(text || '').replace(/\s+/g, ' ').trim();
@@ -26,8 +26,9 @@ export const inputView = {
           <h2 id="sm-input-title">Satzmaschine</h2>
           <p>Füge einen deutschen Text ein. Mira zerlegt jeden Satz in Bausteine: Zeig auf ein Wort und
             du siehst sofort Übersetzung, Fall und Grundform. Markiere mehrere Wörter, um die Grammatik
-            dahinter zu verstehen. Leerzeilen trennen Absätze. Lange Texte (bis ${formatNumber(MAX_WORDS)} Wörter)
-            erscheinen sofort; Mira analysiert die Sätze, während du liest.</p>
+            dahinter zu verstehen. Leerzeilen trennen Absätze. Texte bis ${formatNumber(AUTO_ANALYSE_WORDS)} Wörter
+            analysiert Mira ganz; längere (bis ${formatNumber(MAX_WORDS)} Wörter) erscheinen sofort, und Mira
+            analysiert die Sätze, während du liest.</p>
         </div>
         <label class="sm-label" for="sm-text">Dein deutscher Text</label>
         <textarea id="sm-text" class="sm-textarea" rows="6" maxlength="${MAX_CHARS}" spellcheck="false"

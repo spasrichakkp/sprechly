@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAFT_KEY, MiraMockExam } from '../frontend/js/mock-exam.js';
 import {
-  answeredCount, blockOf, countWords, formatClock, formatPoints, newPaperId, scoresBySkill, splitGaps, writingBonuses,
+  answeredCount, countWords, examMinutes, formatClock, formatPoints, newPaperId, scoresBySkill, splitGaps, writingBonuses,
 } from '../frontend/js/mock-exam/model.js';
 import { teile } from '../frontend/js/mock-exam/teile.js';
 import { layout } from '../frontend/js/mock-exam/layout.js';
 import { attachmentName } from '../frontend/js/mock-exam/downloads.js';
 import { ACCOUNT_SCOPED_KEYS } from '../frontend/js/shared/account.js';
+import { SPEAKER_KEY, chooseSpeaker, listSpeakers } from '../frontend/js/shared/audio-output.js';
 
 // A root without a page: views that need the DOM do nothing, state logic still runs.
 const fakeRoot = () => ({
@@ -105,7 +106,8 @@ test('clock, words, gaps and points follow the telc paper', () => {
     section('sprachbausteine_1', { score: 15, max_score: 15 }),
   ]);
   assert.deepEqual(scoresBySkill(scored).map(s => [s.id, s.score, s.max]), [['lesen', 25, 50], ['sprachbausteine', 15, 15]]);
-  assert.equal(blockOf(scored, 'hoeren_1').id, 'hoeren');
+  assert.equal(examMinutes({ ...scored, sections: [section('lesen_1'), section('hoeren_1')] }), 120);
+  assert.equal(examMinutes({ ...scored, sections: [section('lesen_1', { status: 'scored' }), section('hoeren_1')] }), 30);
 });
 
 test('the draft key is cleared with the account', () => {
@@ -184,6 +186,68 @@ test('a practice Teil: create, prepare, autosave with revisions, submit, results
   assert.equal(storage.getItem(DRAFT_KEY), null);
 });
 
+test('practice: every module is a tab; switching adds the Teil, and only answered Teile are handed in', async () => {
+  const lesen = section('lesen_1', { content: LESEN_1 });
+  const hoeren = section('hoeren_1', { first_item: 41, plays: 1, content: { clips: [], statements: [] } });
+  const sb = section('sprachbausteine_1', { first_item: 21, content: { title: 'Brief', text: '', gaps: [] } });
+  const asked = [];
+  const { calls, fetchImpl } = server({
+    'POST /papers': [200, paper('practice', [section('hoeren_1', { first_item: 41 })])],
+    'POST /papers/mx-1/sections/hoeren_1/prepare': [200, hoeren],
+    'POST /papers/mx-1/sections/sprachbausteine_1/prepare': [200, sb],
+    'POST /papers/mx-1/sections/lesen_1/prepare': [200, lesen],
+    'POST /papers/mx-1/submit': [200, paper('practice', [{ ...lesen, status: 'scored', score: 5, results: [] }], { status: 'scored', total_score: 5 })],
+  });
+  const view = exam(fetchImpl, { win: { confirm: text => { asked.push(text); return true; } } });
+  const nav = { innerHTML: '', querySelector: () => null };
+  view.root.querySelector = selector => (selector === '#mx-teile' ? nav : null);
+  view.init();
+  await view.startPaper('practice', ['hoeren_1']);
+  await view.preparation;
+
+  assert.equal(view.visibleSections().length, 9); // all modules, not just the Teil that was chosen
+  for (const name of ['Lesen', 'Sprachbausteine', 'Hören', 'Schreiben']) {
+    assert.ok(nav.innerHTML.includes(`<span class="mx-module-name" aria-hidden="true">${name}</span>`), name);
+  }
+  assert.equal((nav.innerHTML.match(/data-action="teil"/g) || []).length, 9);
+  assert.equal((nav.innerHTML.match(/ is-new/g) || []).length, 8);
+  assert.equal(calls.filter(([, path]) => path.endsWith('/prepare')).length, 1); // nothing written unasked
+
+  await view.openSection('sprachbausteine_1');
+  view.chooseAnswer('hoeren_1', '41', 'r');
+  await view.openSection('lesen_1');
+  assert.deepEqual(view.paper.sections.map(item => item.section), ['lesen_1', 'sprachbausteine_1', 'hoeren_1']);
+  view.chooseAnswer('lesen_1', '1', 'd');
+  await view.openSection('hoeren_1'); // back again: stored, answers kept, no second call
+  assert.deepEqual(view.answers.hoeren_1, { 41: 'r' });
+  assert.equal(calls.filter(([, path]) => path.endsWith('/prepare')).length, 3);
+  assert.match(nav.innerHTML, /Lesen 1, 1 von 5 beantwortet/);
+
+  await view.submitCurrent();
+  const submit = calls.find(([, path]) => path.endsWith('/submit'));
+  assert.deepEqual(submit[2].sections, ['lesen_1', 'hoeren_1']); // the Teil only looked at is left out
+  assert.match(asked.at(-1), /^Ausgewertet wird: Lesen 1, Hören 1\. /);
+  assert.equal(view.view, 'results');
+});
+
+test('a Teil that cannot be written in practice offers a retry and leaves the others usable', async () => {
+  const lesen = section('lesen_1', { content: LESEN_1 });
+  const { fetchImpl } = server({
+    'POST /papers/mx-1/sections/lesen_2/prepare': [503, { detail: 'Nicht zuverlässig.' }],
+  });
+  const view = exam(fetchImpl);
+  const body = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [], insertAdjacentHTML() {} };
+  view.root.querySelector = selector => (selector === '#mx-body' ? body : null);
+  view.paper = paper('practice', [lesen]);
+  view.view = 'paper';
+  view.current = 'lesen_1';
+  await view.openSection('lesen_2');
+  assert.match(body.innerHTML, /Nicht zuverlässig\.[\s\S]*data-action="retry"/);
+  assert.deepEqual(view.paper.sections.map(item => item.section), ['lesen_1']);
+  await view.openSection('lesen_1');
+  assert.match(body.innerHTML, /mx-teil-sheet--lesen/);
+});
+
 test('a B2 result shows the own aspect, the Leitpunkte rule and an off-topic notice', () => {
   const rated = (extra) => section('schreiben', {
     skill: 'schreiben', status: 'scored', score: 27, max_score: 45,
@@ -253,13 +317,12 @@ test('the Schreiben result shows a bonus point only when it was awarded', () => 
   assert.doesNotMatch(view.root.innerHTML, /Zusatzpunkt/);
 });
 
-test('a full paper is written completely before its clock starts, then hands in whole blocks', async () => {
+test('a full paper is written completely before its one clock starts; every module is open and handed in once', async () => {
   const lesen = [section('lesen_1', { first_item: 1 }), section('lesen_2', { first_item: 6 })];
   const lesen2Ready = section('lesen_2', { first_item: 6, content: LESEN_1 });
   const hoerenReady = section('hoeren_1', { first_item: 41, plays: 1, content: { clips: [{ index: 0, title: 'Text 1' }, { index: 1, title: 'Text 2' }], statements: [] } });
-  const afterBlock = paper('full', [
-    { ...lesen2Ready, section: 'lesen_1', status: 'scored' }, { ...lesen2Ready, status: 'scored' }, hoerenReady,
-  ]);
+  const done = paper('full', [lesen2Ready, hoerenReady].map(item => ({ ...item, status: 'scored', score: 0, results: [] })),
+    { status: 'scored', total_score: 0, passed: false });
   let lesen2 = [503, { detail: 'Dieser Prüfungsteil konnte nicht zuverlässig erstellt werden.' }];
   const { calls, fetchImpl } = server({
     'POST /papers': [200, paper('full', [...lesen, section('hoeren_1', { first_item: 41, plays: 1 })])],
@@ -268,7 +331,7 @@ test('a full paper is written completely before its clock starts, then hands in 
     'POST /papers/mx-1/sections/hoeren_1/prepare': [200, hoerenReady],
     'GET /papers/mx-1/sections/hoeren_1/clips/0/audio': [200, {}],
     'GET /papers/mx-1/sections/hoeren_1/clips/1/audio': [200, {}],
-    'POST /papers/mx-1/submit': [200, afterBlock],
+    'POST /papers/mx-1/submit': [200, done],
   });
   const view = exam(fetchImpl);
   view.init();
@@ -296,18 +359,26 @@ test('a full paper is written completely before its clock starts, then hands in 
   await view.preparation;
   assert.equal(view.isRunning, true);
   assert.equal(view.current, 'lesen_1');
-  assert.ok(view.deadline > Date.now() + 89 * 60 * 1000);
+  assert.ok(view.deadline > Date.now() + 119 * 60 * 1000); // one clock: 90 + 30 minutes
   const before = calls.length;
+
+  // Another module opens at once, on the same clock.
+  const deadline = view.deadline;
+  assert.deepEqual(view.visibleSections(), ['lesen_1', 'lesen_2', 'hoeren_1']);
+  await view.openSection('hoeren_1');
+  assert.equal(view.current, 'hoeren_1');
+  await view.openSection('lesen_2');
+  assert.equal(view.deadline, deadline);
 
   await view.submitCurrent();
   assert.equal(calls.slice(before).filter(([, path]) => path.endsWith('/prepare')).length, 0); // nothing written late
   const submit = calls.find(([, path]) => path.endsWith('/submit'));
-  assert.deepEqual(submit[2].sections, ['lesen_1', 'lesen_2']);
-  assert.equal(view.current, 'hoeren_1');
-  assert.ok(view.blockStarts.hoeren);
+  assert.deepEqual(submit[2].sections, ['lesen_1', 'lesen_2', 'hoeren_1']);
+  assert.equal(view.view, 'results');
+  assert.equal(view.deadline, null);
 });
 
-test('a running block is handed in when its time is up', async () => {
+test('a running paper is handed in when its time is up', async () => {
   let submitted = 0;
   const view = exam(async () => ({ ok: true, status: 200, json: async () => ({}) }));
   view.paper = paper('full', [section('lesen_1', { content: LESEN_1 }), section('lesen_2')]);
@@ -348,10 +419,185 @@ test('Hören plays each text only as often as telc allows in a full paper', asyn
   assert.equal(calls.length, 1);
 });
 
+test('a timed B2 Teil runs like the recording: reading time, then every text once in a row', async () => {
+  const played = [];
+  class FakeAudio {
+    constructor() { this.listeners = {}; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    play() { played.push(this); return Promise.resolve(); }
+    pause() {}
+  }
+  const clips = [{ index: 0, title: 'N1' }, { index: 1, title: 'N2' }];
+  const hoeren = section('hoeren_1', { first_item: 41, plays: 1, content: { clips, statements: [] } });
+  const { calls, fetchImpl } = server({
+    'GET /papers/mx-1/sections/hoeren_1/clips/0/audio': [200, {}],
+    'GET /papers/mx-1/sections/hoeren_1/clips/1/audio': [200, {}],
+  });
+  const view = exam(fetchImpl, { win: { Audio: FakeAudio } });
+  view.paper = paper('full', [hoeren], { level: 'B2' });
+  view.current = 'hoeren_1';
+  assert.match(view.renderHoeren(hoeren), /30 Sekunden Lesezeit/);
+  assert.doesNotMatch(view.renderHoeren(hoeren), /data-action="play"/); // no per-text buttons
+  assert.match(view.runControls(hoeren), /Teil abspielen/);
+
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  const run = view.playPart('hoeren_1');
+  for (let second = 0; second < 30; second += 1) {
+    assert.equal(played.length, 0, `nothing plays during the reading time (second ${second})`);
+    await view.flushTimers();
+    await turn();
+  }
+  assert.equal(played.length, 1);
+  await view.playClip('hoeren_1', 1); // the learner cannot jump ahead
+  assert.equal(played.length, 1);
+  played[0].listeners.ended();
+  await turn();
+  await view.flushTimers(); // the short gap between two texts
+  await turn();
+  assert.equal(played.length, 2);
+  played[1].listeners.ended();
+  await run;
+  assert.equal(calls.length, 2);
+  assert.match(view.runControls(hoeren), /Aufnahme beendet/);
+
+  // Practice and B1 keep one button per text.
+  view.paper = paper('full', [hoeren]);
+  view.audio.plays = {};
+  assert.match(view.renderHoeren(hoeren), /data-action="play"/);
+});
+
+test('leaving a Teil stops its recording; the texts not yet heard can be continued', async () => {
+  class FakeAudio {
+    addEventListener() {}
+    play() { return Promise.resolve(); }
+    pause() {}
+  }
+  const clips = [{ index: 0, title: 'N1' }, { index: 1, title: 'N2' }];
+  const hoeren = section('hoeren_3', { first_item: 56, plays: 1, content: { clips, statements: [] } });
+  const { calls, fetchImpl } = server({ 'GET /papers/mx-1/sections/hoeren_3/clips/0/audio': [200, {}] });
+  const view = exam(fetchImpl, { win: { Audio: FakeAudio } });
+  view.paper = paper('full', [hoeren], { level: 'B2' });
+  view.current = 'hoeren_3';
+  const run = view.playPart('hoeren_3'); // Teil 3 has no reading time
+  await new Promise(resolve => setImmediate(resolve));
+  view.stopClip();
+  await run;
+  assert.equal(calls.length, 1);
+  assert.match(view.runControls(hoeren), /Weiterhören/);
+});
+
+test('a text that is still loading when the learner leaves does not start', async () => {
+  const played = [];
+  class FakeAudio {
+    addEventListener() {}
+    play() { played.push(this); return Promise.resolve(); }
+    pause() {}
+  }
+  const hoeren = section('hoeren_1', { first_item: 41, plays: 1, content: { clips: [{ index: 0, title: 'N1' }], statements: [] } });
+  const { fetchImpl } = server({ 'GET /papers/mx-1/sections/hoeren_1/clips/0/audio': [200, {}] });
+  const view = exam(fetchImpl, { win: { Audio: FakeAudio } });
+  view.paper = paper('full', [hoeren]);
+  view.current = 'hoeren_1';
+  const loading = view.playClip('hoeren_1', 0);
+  view.stopClip();
+  await loading;
+  assert.equal(played.length, 0);
+  await view.playClip('hoeren_1', 0); // the play was not used up
+  assert.equal(played.length, 1);
+});
+
+test('a second preparation run and the play button share the one audio download', async () => {
+  const played = [];
+  class FakeAudio {
+    addEventListener() {}
+    play() { played.push(this); return Promise.resolve(); }
+    pause() {}
+  }
+  const clips = [{ index: 0, title: 'N1' }, { index: 1, title: 'N2' }];
+  const hoeren = section('hoeren_1', { first_item: 41, plays: 1, content: { clips, statements: [] } });
+  const { calls, fetchImpl } = server({
+    'GET /papers/mx-1/sections/hoeren_1/clips/0/audio': [200, {}],
+    'GET /papers/mx-1/sections/hoeren_1/clips/1/audio': [200, {}],
+  });
+  const view = exam(fetchImpl, { win: { Audio: FakeAudio } });
+  view.paper = paper('full', [hoeren]);
+  view.current = 'hoeren_1';
+  const runs = [view.preloadAudio('hoeren_1', 'mx-1'), view.preloadAudio('hoeren_1', 'mx-1'), view.playClip('hoeren_1', 0)];
+  await Promise.all(runs);
+  assert.deepEqual(calls.map(([, path]) => path.split('/clips/')[1]), ['0/audio', '1/audio']);
+  assert.equal(played.length, 1);
+});
+
+const OUTPUTS = [
+  { kind: 'audioinput', deviceId: 'mic', label: 'MacBook Pro Microphone (Built-in)' },
+  { kind: 'audiooutput', deviceId: 'default', label: 'Default - BlackHole 2ch (Virtual)' },
+  { kind: 'audiooutput', deviceId: 'bh', label: 'BlackHole 2ch (Virtual)' },
+  { kind: 'audiooutput', deviceId: 'mbp', label: 'MacBook Pro Speakers (Built-in)' },
+  { kind: 'audiooutput', deviceId: 'pods', label: 'AirPods Pro (Bluetooth)' },
+];
+
+function speakerWindow(outputs, localStorage = memoryStorage()) {
+  const routed = [];
+  class FakeAudio {
+    constructor(url) { this.url = url; this.listeners = {}; }
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+    setSinkId(id) { routed.push(id); return Promise.resolve(); }
+    play() { return Promise.resolve(); }
+    pause() {}
+  }
+  const win = {
+    Audio: FakeAudio, localStorage, HTMLMediaElement: { prototype: { setSinkId() {} } },
+    navigator: { mediaDevices: { enumerateDevices: async () => outputs } },
+  };
+  return { routed, win };
+}
+
+test('Hören never plays on a virtual system output such as BlackHole', async () => {
+  const speakers = await listSpeakers(speakerWindow(OUTPUTS).win);
+  assert.deepEqual(speakers.map(speaker => speaker.deviceId), ['default', 'bh', 'mbp', 'pods']);
+  assert.equal(speakers[0].label, 'BlackHole 2ch (Virtual)');
+  assert.equal(chooseSpeaker(speakers), 'pods'); // headphones before the built-in speakers
+  assert.equal(chooseSpeaker(speakers.filter(speaker => speaker.deviceId !== 'pods')), 'mbp');
+  assert.equal(chooseSpeaker(speakers, 'bh'), 'bh'); // the learner's own choice wins
+  assert.equal(chooseSpeaker(speakers, 'unplugged'), 'pods');
+  const physical = [{ ...speakers[0], label: 'MacBook Pro Speakers', isVirtual: false }, speakers[2]];
+  assert.equal(chooseSpeaker(physical), 'default'); // a real system output is kept
+
+  const hoeren = section('hoeren_1', { first_item: 41, plays: 2, content: { clips: [{ index: 0, title: 'N1' }], statements: [] } });
+  const { fetchImpl } = server({ 'GET /papers/mx-1/sections/hoeren_1/clips/0/audio': [200, {}] });
+  const { routed, win } = speakerWindow(OUTPUTS);
+  const view = exam(fetchImpl, { win });
+  view.paper = paper('practice', [hoeren]);
+  view.current = 'hoeren_1';
+  await view.playClip('hoeren_1', 0);
+  assert.deepEqual(routed, ['pods']);
+
+  await view.chooseHoerenSpeaker('default'); // moves the running clip, kept as a device preference
+  assert.deepEqual(routed, ['pods', '']);
+  assert.equal(win.localStorage.getItem(SPEAKER_KEY), 'default');
+  assert.ok(!ACCOUNT_SCOPED_KEYS.includes(SPEAKER_KEY));
+});
+
+test('the Hören speaker picker warns when the sound goes to a virtual device', async () => {
+  const slot = { hidden: true, innerHTML: '' };
+  const only = OUTPUTS.filter(device => device.deviceId === 'default' || device.deviceId === 'bh');
+  const view = exam(async () => ({}), { win: speakerWindow(only).win });
+  view.root = { ...fakeRoot(), querySelector: selector => (selector === '#mx-speaker' ? slot : null) };
+  await view.refreshSpeaker();
+  assert.equal(slot.hidden, false);
+  assert.match(slot.innerHTML, /virtuelles Gerät/);
+  assert.match(slot.innerHTML, /Systemausgabe \(BlackHole 2ch \(Virtual\)\)/);
+
+  view.win = speakerWindow(OUTPUTS).win;
+  await view.refreshSpeaker();
+  assert.match(slot.innerHTML, /<option value="pods" selected>AirPods Pro/);
+  assert.doesNotMatch(slot.innerHTML, /mx-speaker-warn/);
+});
+
 test('an unfinished full paper is resumed from the draft after a reload', async () => {
   const storage = memoryStorage();
   storage.setItem(DRAFT_KEY, JSON.stringify({
-    paperId: 'mx-1', current: 'lesen_2', blockStarts: { lesen_sprachbausteine: Date.now() - 60 * 60 * 1000 },
+    paperId: 'mx-1', current: 'lesen_2', startedAt: Date.now() - 60 * 60 * 1000,
     answers: { lesen_1: { 1: 'b' } }, revisions: { lesen_1: 3 },
   }));
   const open = paper('full', [section('lesen_1', { content: LESEN_1, revision: 3 }), section('lesen_2', { content: LESEN_1 })]);
@@ -373,7 +619,7 @@ test('a reload during a started paper goes straight back in and writes missing T
   view.init();
   const started = Date.now() - 5 * 60 * 1000;
   view.loadPaper(paper('full', [section('lesen_1', { content: LESEN_1 }), section('lesen_2', { first_item: 6 })]),
-    { current: 'lesen_1', blockStarts: { lesen_sprachbausteine: started } });
+    { current: 'lesen_1', startedAt: started });
   await view.preparation;
   assert.equal(view.view, 'paper');
   assert.equal(view.current, 'lesen_1');

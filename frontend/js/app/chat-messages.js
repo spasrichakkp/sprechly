@@ -1,4 +1,6 @@
 /* Rendering the chat: the learner's and Mira's messages, corrections, explanations and saved turns. */
+import { mountFixPractice } from '../shared/fix-practice.js';
+import { taskFromChatCorrection } from '../shared/practice-tasks.js';
 
 export const chatMessages = {
   appendUserMessage(text) {
@@ -9,7 +11,7 @@ export const chatMessages = {
       <div class="msg-bubble">${this.escapeHtml(text)}</div>
     `;
     this.chatHistoryEl.appendChild(row);
-    this.scrollToBottom();
+    this.scrollToBottom({ force: true });
     return row;
   },
 
@@ -26,15 +28,8 @@ export const chatMessages = {
             <span style="font-size:0.75rem; color:var(--text-muted);">${this.correctionMode.toUpperCase()}</span>
           </div>
           ${corrections.map((c, index) => `
-            <div class="diff-line">
-              <span class="diff-del">${this.escapeHtml(c.original)}</span> → 
-              <span class="diff-ins">${this.escapeHtml(c.corrected)}</span>
-            </div>
-            <div style="font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">
-              ${this.escapeHtml(c.reason || c.explanation || '')}
-            </div>
-            ${c.retry_question ? `<div class="retry-badge">💡 Bitte versuchen: "${this.escapeHtml(c.retry_question)}"</div>` : ''}
-            <button class="btn-exam-action btn-exam-secondary" type="button" data-tafel-correction="${index}" style="margin-top:0.55rem;">📋 Satz an der Tafel ansehen</button>
+            <div class="correction-practice" data-fix-index="${index}"></div>
+            <button class="btn-exam-action btn-exam-secondary" type="button" data-tafel-correction="${index}" style="margin-top:0.55rem;" hidden>📋 Satz an der Tafel ansehen</button>
           `).join('')}
         </div>
       `;
@@ -91,6 +86,19 @@ export const chatMessages = {
       </div>
     `;
     this.chatHistoryEl.appendChild(row);
+    // The learner fixes each mistake first (hint ladder, then Mira's fix); the Tafel
+    // view of the sentence is offered once the fix is known.
+    row.querySelectorAll('.correction-practice').forEach(mount => {
+      const index = Number(mount.dataset.fixIndex);
+      const correction = corrections[index];
+      mountFixPractice(mount, taskFromChatCorrection(correction, correction.sentence || ''), {
+        speak: text => this.speech.speakTextDirect(text, 0.85),
+        canDictate: () => !this.live?.active && !this.live?.connecting,
+        onChange: result => {
+          if (result.done) row.querySelector(`[data-tafel-correction="${index}"]`)?.removeAttribute('hidden');
+        }
+      });
+    });
     row.querySelectorAll('[data-tafel-correction]').forEach(button => {
       button.addEventListener('click', () => {
         const correction = corrections?.[Number(button.dataset.tafelCorrection)];
@@ -128,8 +136,23 @@ export const chatMessages = {
     );
   },
 
-  scrollToBottom() {
-    this.chatHistoryEl.scrollTop = this.chatHistoryEl.scrollHeight;
+  /* New messages are followed only while the learner is at the end: whoever scrolled up
+     to read an earlier correction stays there and gets a button back down. */
+  bindChatScroll() {
+    const history = this.chatHistoryEl;
+    const jump = document.getElementById('btn-chat-jump');
+    history?.addEventListener('scroll', () => {
+      this.chatFollows = history.scrollHeight - history.scrollTop - history.clientHeight < 80;
+      if (this.chatFollows && jump) jump.hidden = true;
+    });
+    jump?.addEventListener('click', () => this.scrollToBottom({ force: true }));
+  },
+
+  scrollToBottom({ force = false } = {}) {
+    if (force) this.chatFollows = true;
+    const jump = document.getElementById('btn-chat-jump');
+    if (jump) jump.hidden = this.chatFollows !== false;
+    if (this.chatFollows !== false) this.chatHistoryEl.scrollTop = this.chatHistoryEl.scrollHeight;
   },
 
   formatMarkdown(text) {

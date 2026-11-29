@@ -16,6 +16,12 @@ const VIRTUAL_MIC_KEYWORDS = [
   'vb-audio',
 ];
 
+const PREFERRED_MIC_KEY = 'mira_preferred_mic';
+
+export function preferredMicrophoneId() {
+  return localStorage.getItem(PREFERRED_MIC_KEY);
+}
+
 export function isVirtualMic(label = '') {
   const l = (label || '').toLowerCase();
   return VIRTUAL_MIC_KEYWORDS.some(k => l.includes(k));
@@ -66,7 +72,7 @@ export async function getOptimalMicrophoneId(preferredId = null) {
   }
 
   // 2. Check localStorage
-  const storedId = localStorage.getItem('mira_preferred_mic');
+  const storedId = preferredMicrophoneId();
   if (storedId) {
     const match = devices.find(d => d.deviceId === storedId);
     if (match && !match.isVirtual) return match.deviceId;
@@ -150,7 +156,11 @@ export async function populateMicrophoneSelect(selectElement, onChange = null, a
   selectElement.onchange = () => {
     const selectedId = selectElement.value;
     if (selectedId) {
-      localStorage.setItem('mira_preferred_mic', selectedId);
+      localStorage.setItem(PREFERRED_MIC_KEY, selectedId);
+      // The settings page and the exam tab show the one choice.
+      document.querySelectorAll?.('select[data-mic-select]').forEach(other => {
+        if ([...other.options].some(option => option.value === selectedId)) other.value = selectedId;
+      });
       console.log('[MiraMicHelper] Preferred microphone selected:', selectedId);
       if (typeof onChange === 'function') onChange(selectedId);
     }

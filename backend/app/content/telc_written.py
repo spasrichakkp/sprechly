@@ -145,24 +145,32 @@ GENERATION: Mapping[ExamLevel, Mapping[MockSection, Mapping[str, Any]]] = freeze
         MockSection.SCHREIBEN: {"kinds": "a personal or semi-formal letter / e-mail", "tasks": 1, "min_words": None},
     },
     ExamLevel.B2: {
-        MockSection.LESEN_1: {"kinds": "short newspaper reports on society, work, science or culture",
-                              "words": (80, 140)},
-        MockSection.LESEN_2: {"kinds": "a longer newspaper or magazine article with opinions and details",
-                              "words": (450, 650)},
-        MockSection.LESEN_3: {"kinds": "ads and notices (further education, jobs, services, housing, events)",
-                              "words": (30, 70), "no_match": (1, 2)},
-        MockSection.SPRACHBAUSTEINE_1: {"kinds": "a formal letter (complaint, enquiry, application)", "words": (180, 260),
-                                        "targets": "Konnektoren (zwar … aber, je … desto), Passiv, Konjunktiv II, "
-                                                   "Relativpronomen, Präpositionen mit Genitiv, Nominalisierung, "
-                                                   "Partizipialattribute, Verben mit Präpositionen"},
-        MockSection.SPRACHBAUSTEINE_2: {"kinds": "a formal letter or an informative text", "words": (180, 260),
-                                        "targets": "Nomen-Verb-Verbindungen, Präpositionen, Konnektoren, "
-                                                   "formeller Wortschatz"},
-        MockSection.HOEREN_1: {"kinds": "short radio news items on society, science or politics", "words": (70, 120)},
+        # Lengths as measured in telc's Übungstest 1 Deutsch B2 (2019): Lesen 1 texts ~150–290 words
+        # (about 1,100 together), Lesen 2 ~560, Lesen 3 ads ~80 each, Sprachbausteine 1 ~220 and
+        # Sprachbausteine 2 ~330, news items ~75, the interview ~800, the short texts ~50–120.
+        MockSection.LESEN_1: {"kinds": "newspaper or magazine reports with a clear main idea and several details "
+                                       "(society, work, science, travel, environment)",
+                              "words": (180, 260)},
+        MockSection.LESEN_2: {"kinds": "a longer journalistic or popular-science article with arguments and details",
+                              "words": (550, 700)},
+        MockSection.LESEN_3: {"kinds": "ads and information texts (further education, jobs, services, travel, events)",
+                              "words": (65, 100), "no_match": (1, 2)},
+        MockSection.SPRACHBAUSTEINE_1: {"kinds": "a personal or semi-formal letter or e-mail",
+                                        "words": (200, 250),
+                                        "targets": "Präpositionen mit Kasus, Verben mit Präpositionen (Rektion), "
+                                                   "Subjunktionen und Konnektoren, Relativpronomen, Pronomen, "
+                                                   "Reflexivpronomen, Partikeln und Adverbien (überhaupt, eigentlich, "
+                                                   "zwar, doch), Verben mit ähnlichem Stamm, Konjunktiv II, Passiv"},
+        MockSection.SPRACHBAUSTEINE_2: {"kinds": "an informational or journalistic text", "words": (300, 360),
+                                        "targets": "Präpositionen (an, auf, aufgrund, nach, statt …), "
+                                                   "Nomen-Verb-Verbindungen, Verben mit ähnlicher Bedeutung "
+                                                   "(steigen/erhöhen), Adjektive und Adverbien, formeller Wortschatz"},
+        MockSection.HOEREN_1: {"kinds": "short radio news items on society, science or politics", "words": (60, 110)},
         MockSection.HOEREN_2: {"kinds": "a radio interview with an expert or a person with an unusual job",
-                               "words": (700, 1000)},
-        MockSection.HOEREN_3: {"kinds": "announcements, radio tips and answering-machine messages", "words": (50, 90)},
-        MockSection.SCHREIBEN: {"kinds": "a semi-formal e-mail: task A asks for information, task B is a complaint",
+                               "words": (700, 850)},
+        MockSection.HOEREN_3: {"kinds": "announcements, radio tips and answering-machine messages", "words": (60, 110)},
+        MockSection.SCHREIBEN: {"kinds": "a semi-formal e-mail: task A asks for information or applies (e.g. an internship, a "
+                                         "course), task B is a complaint",
                                 "tasks": 2, "min_words": 150},
     },
 })

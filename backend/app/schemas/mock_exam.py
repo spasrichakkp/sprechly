@@ -19,7 +19,7 @@ Letter = str  # validated against the Teil's answer letters in checks.py
 
 
 class Lesen1Text(BaseModel):
-    text: str = Field(min_length=1, max_length=1500)
+    text: str = Field(min_length=1, max_length=3500)
     answer: Letter = Field(max_length=1)
     explanation: str = Field(default="", max_length=600)
 
@@ -39,7 +39,7 @@ class ChoiceQuestion(BaseModel):
 
 class Lesen2Content(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    text: str = Field(min_length=1, max_length=6000)
+    text: str = Field(min_length=1, max_length=9000)
     questions: list[ChoiceQuestion] = Field(min_length=1, max_length=8)
 
 
@@ -51,7 +51,7 @@ class Lesen3Situation(BaseModel):
 
 class Lesen3Ad(BaseModel):
     title: str = Field(min_length=1, max_length=150)
-    text: str = Field(min_length=1, max_length=800)
+    text: str = Field(min_length=1, max_length=1500)
 
 
 class Lesen3Content(BaseModel):
@@ -78,7 +78,7 @@ class GapWord(BaseModel):
 
 class Sprachbausteine2Content(BaseModel):
     title: str = Field(default="", max_length=200)
-    text: str = Field(min_length=1, max_length=4000)  # gaps written as [31] … [40]
+    text: str = Field(min_length=1, max_length=5500)  # gaps written as [31] … [40]
     words: list[str] = Field(min_length=1, max_length=16)
     gaps: list[GapWord] = Field(min_length=1, max_length=12)
 
@@ -274,3 +274,5 @@ class MockPaperSummary(BaseModel):
     total_score: float | None
     max_score: float
     passed: bool | None
+    # Points of every answered Teil of a scored paper (an empty sheet is no practice).
+    section_scores: dict[MockSection, float] = Field(default_factory=dict)

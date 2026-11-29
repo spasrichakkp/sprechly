@@ -22,8 +22,9 @@ from app.content.telc_written import (
     WRITING_ZERO_CRITERIA,
     item_numbers,
 )
+from app.core.serialization import load_json
 from app.models.mira import ExamLevel
-from app.models.mock_exam import MockSection
+from app.models.mock_exam import MockExamSection, MockSection
 from app.schemas.mock_exam import (
     HoerenContent,
     Lesen1Content,
@@ -94,3 +95,13 @@ def writing_points(
 
 def passed(total: float, pass_score: float) -> bool:
     return total >= pass_score
+
+
+def section_was_answered(section: MockExamSection) -> bool:
+    """At least one answer (Schreiben: some text). An empty sheet of an aborted paper is no practice."""
+    answers = load_json(section.answers_json, {})
+    if not isinstance(answers, dict):
+        return False
+    if "text" in answers:
+        return bool(str(answers.get("text") or "").strip())
+    return any(str(value or "").strip() for value in answers.values())

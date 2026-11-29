@@ -1,4 +1,4 @@
-/* Playing Mira's PCM audio in the practice call; interrupting and muting. */
+/* Playing the practice call's PCM audio (Mira, examiner, announcements); interrupting and muting. */
 
 export const examPlayback = {
   finishPlayback() {
@@ -17,10 +17,13 @@ export const examPlayback = {
       this.examStatusLabel.textContent = this.isTargetCoaching
         ? 'Du bist dran · Sprich einen ganzen Satz'
         : this.isMuted ? 'Mikrofon stummgeschaltet' : 'Du bist dran';
+      this.markRoomSpeaker();
+      this.armStallTimer();
     }
   },
 
-  playPCM(base64) {
+  // `cue` says who is heard: Mira, the examiner or the announcement of a new part.
+  playPCM(base64, cue = { speaker: 'mira' }) {
     if (!this.audioContext) return;
     if (this.audioContext.state === 'suspended') {
       this.audioContext.resume().catch(error => console.warn('[MiraB1Exam] AudioContext resume failed:', error));
@@ -51,13 +54,22 @@ export const examPlayback = {
       ? this.nextAudioTime
       : now + (this.nextAudioTime ? safetyLead : startBuffer);
     this.nextAudioTime = at + buffer.duration;
+    source.cue = { ...cue, at };
     this.audioSources.add(source);
     source.onended = () => {
       this.audioSources.delete(source);
       source.disconnect();
+      this.showSpeaker(this.heardCue());
       this.finishPlayback();
     };
     source.start(at);
+    this.showSpeaker(this.heardCue());
+  },
+
+  // The earliest clip still queued: the one that is heard now.
+  heardCue() {
+    return [...this.audioSources].map(source => source.cue).filter(Boolean)
+      .sort((a, b) => a.at - b.at)[0] || null;
   },
 
   ensurePlaybackBus() {
@@ -90,6 +102,7 @@ export const examPlayback = {
     this.audioSources.clear();
     this.nextAudioTime = 0;
     this.pcmCarry = null;
+    this.showSpeaker(null);
   },
 
   interrupt() {

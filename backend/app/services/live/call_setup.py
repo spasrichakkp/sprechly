@@ -21,12 +21,17 @@ from app.repositories import scenarios as scenarios_repo
 from app.repositories.accounts import get_user
 from app.repositories.learners import get_or_create_teacher_config, get_teacher_config
 from app.schemas.live import LiveStart
+from app.services.bausteine.voice import goal_instructions, known_goals
 from app.services.conversations import get_recent_thread_history
 from app.services.exam.levels import normalize_exam_level, strip_exam_target_prefix
 from app.services.learner.api_keys import openrouter_key_for, require_openrouter_key
 from app.services.learner.context import build_learner_context
 from app.services.learner.identity import LearnerIdentity, learner_identity
-from app.services.live.prompts import b1_exam_session_config, live_session_config
+from app.services.live.prompts import (
+    b1_exam_session_config,
+    full_exam_instructions,
+    live_session_config,
+)
 
 EVERYDAY_ROLE = "Have an everyday German conversation, starting with their day."
 FREE_CONVERSATION = "free_conversation"
@@ -64,6 +69,11 @@ class CallSetup:
     conversation_id: int | None = None
     thread_history: list[dict[str, str]] = field(default_factory=list)
     openrouter_key: str = field(default="", repr=False)
+    brick_goals: tuple[str, ...] = ()
+
+
+def _with_goals(instructions: str, goals: tuple[str, ...]) -> str:
+    return f"{instructions}\n\n{goal_instructions(goals)}" if goals else instructions
 
 
 async def _exam_instructions(
@@ -74,6 +84,8 @@ async def _exam_instructions(
         if start.exam_mode == "teacher" and not start.guided_target
         else []
     )
+    if start.exam_mode == "partner" and level == ExamLevel.B2 and start.exam_full_topics:
+        return full_exam_instructions(start.exam_full_topics, learner)
     return b1_exam_session_config(
         cfg.cefr_level,
         cfg.explanation_language,
@@ -117,6 +129,7 @@ async def prepare_pipecat_call(db: AsyncSession, user_id: int, start: LiveStart)
         conversation_id = conversation.id
         learner_context = str((await build_learner_context(db, user.id, exclude_conversation_id=conversation_id))["prompt"])
         history = await get_recent_thread_history(db, user.id, conversation_id)
+    goals = () if start.exam_teil else known_goals(start.brick_goals)
     if start.exam_mode in {"partner", "teacher"} and start.exam_teil:
         instructions = await _exam_instructions(db, user.id, cfg, start, learner, level)
     else:
@@ -131,8 +144,11 @@ async def prepare_pipecat_call(db: AsyncSession, user_id: int, start: LiveStart)
             tone=cfg.tone,
             exam_level=level,
             learner=learner,
+            written_corrections=True,
         )["instructions"]
-    return CallSetup(user.id, learner, level, instructions, conversation_id, history, openrouter_key)
+    return CallSetup(
+        user.id, learner, level, _with_goals(instructions, goals), conversation_id, history, openrouter_key, goals
+    )
 
 
 async def prepare_livekit_call(db: AsyncSession, user_id: int, start: LiveStart) -> CallSetup:
@@ -165,8 +181,12 @@ async def prepare_livekit_call(db: AsyncSession, user_id: int, start: LiveStart)
         tone=cfg.tone,
         exam_level=level,
         learner=learner,
+        written_corrections=True,
     )["instructions"]
-    return CallSetup(user.id, learner, level, instructions, conversation.id, history, openrouter_key)
+    goals = known_goals(start.brick_goals)
+    return CallSetup(
+        user.id, learner, level, _with_goals(instructions, goals), conversation.id, history, openrouter_key, goals
+    )
 
 
 @dataclass(frozen=True)

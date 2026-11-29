@@ -58,6 +58,10 @@ class LiveStart(BaseModel):
     # B2 Teil 1 stage when the browser reconnects mid-round (services/exam/stages.py).
     exam_stage: Literal["intro", "talk", "talk_over", "questions", "partner", "done"] | None = None
     exam_stage_elapsed: float = Field(default=0.0, ge=0, le=3600)
+    # Step of the telc script when the browser reconnects mid-round (services/exam/script.py).
+    exam_step: int = Field(default=0, ge=0, le=60)
+    # Full B2 exam simulation: the chosen tasks of Teil 1, 2 and 3 (services/exam/full_exam.py).
+    exam_full_topics: list[str] | None = Field(default=None, min_length=3, max_length=3)
     resume_session: bool = False
     conversation_history: list[LiveHistoryEntry] = Field(default_factory=list, max_length=24)
     initial_turn_id: int = Field(default=0, ge=0, le=10000)
@@ -81,3 +85,5 @@ class LiveStart(BaseModel):
     tafel_session_id: str | None = Field(default=None, pattern=TAFEL_SESSION_ID_PATTERN)
     # B1/B2 training level; defaults to the learner's stored level.
     exam_level: ExamLevel | None = None
+    # A brick call (Bausteine tab): chunk ids Mira steers towards without saying them.
+    brick_goals: list[str] = Field(default_factory=list, max_length=5)

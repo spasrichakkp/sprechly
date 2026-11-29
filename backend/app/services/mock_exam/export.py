@@ -27,7 +27,7 @@ from app.services.mock_exam.pdf_document import build_pdf, file_stem
 from app.services.mock_exam.pdf_teile import PLAYS, clip_file_name
 
 AUDIO_AFTER_EXAM = "Die Hörtexte einer kompletten Prüfung kannst du nach der Abgabe herunterladen."
-NO_AUDIO = "Dieser Modelltest hat noch keine Hörtexte."
+NO_AUDIO = "Diese Prüfung hat noch keine Hörtexte."
 PARALLEL_CLIPS = 3
 
 
@@ -62,7 +62,7 @@ def _mp3(wav: bytes) -> tuple[bytes, str]:
 
 
 def _guide(stem: str, level: str, entries: list[tuple[_Clip, str]], plays: dict[MockSection, int]) -> str:
-    lines = [f"Sprechly · Modelltest telc Deutsch {level} · Hörverstehen", stem, ""]
+    lines = [f"Sprechly · Schriftliche Prüfung telc Deutsch {level} · Hörverstehen", stem, ""]
     current = None
     for clip, name in entries:
         if clip.section is not current:
@@ -75,7 +75,7 @@ def _guide(stem: str, level: str, entries: list[tuple[_Clip, str]], plays: dict[
         numbers = list(item_numbers(clip.section))
         items = f"Aufgaben {numbers[0]}–{numbers[-1]}" if clip.count == 1 else f"Aufgabe {numbers[clip.index]}"
         lines.append(f"  {name}  ->  {items}")
-    lines += ["", "Die Aufgaben stehen im PDF dieses Modelltests.",
+    lines += ["", "Die Aufgaben stehen im PDF dieser Prüfung.",
               "Übungsmaterial von Sprechly (KI) im telc-Format, kein offizieller telc-Test.", ""]
     return "\r\n".join(lines)
 

@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 from app.models.mira import ExamLevel, MiraExamSessionMode, MiraExamSessionStatus
-from app.schemas.common import TAFEL_SESSION_ID_PATTERN
+from app.schemas.common import ORAL_EXAM_ID_PATTERN, TAFEL_SESSION_ID_PATTERN
 
 
 class ExamSessionTurn(BaseModel):
@@ -17,6 +17,7 @@ class ExamSessionTurn(BaseModel):
     turn_index: int = Field(default=0, ge=0, le=10000)
     edited: bool = False
     coached: bool = False
+    speaker: Literal["examiner"] | None = None  # full exam: said by the examiner, not by Mira
 
     @field_validator("role", mode="before")
     @classmethod
@@ -34,6 +35,7 @@ class ExamSessionUpsert(BaseModel):
     topic_title: str = Field(default="", max_length=255)
     status: MiraExamSessionStatus = MiraExamSessionStatus.RUNNING
     report_id: str | None = Field(default=None, max_length=64)
+    exam_id: str | None = Field(default=None, pattern=ORAL_EXAM_ID_PATTERN)  # a part of a full exam
     revision: int = Field(default=0, ge=0)
     started_at: datetime | None = None
     ended_at: datetime | None = None
@@ -52,6 +54,7 @@ class ExamSessionSummary(BaseModel):
     topic_title: str
     status: MiraExamSessionStatus
     report_id: str | None
+    exam_id: str | None
     revision: int
     started_at: datetime | None
     ended_at: datetime | None

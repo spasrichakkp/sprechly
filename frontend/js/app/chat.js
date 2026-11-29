@@ -24,6 +24,7 @@ export const chat = {
     if (modeBtnConv) modeBtnConv.addEventListener('click', () => this.setCorrectionMode('conversation', true));
     if (modeBtnGuided) modeBtnGuided.addEventListener('click', () => this.setCorrectionMode('guided_practice', true));
     this.setCorrectionMode(this.correctionMode);
+    this.bindChatScroll();
 
     document.getElementById('btn-mira-history')?.addEventListener('click', () => this.openMiraHistory());
     document.querySelector('[data-close-history]')?.addEventListener('click', () => {
@@ -38,12 +39,6 @@ export const chat = {
     document.getElementById('mira-history-list')?.addEventListener('click', (event) => {
       const item = event.target.closest('[data-conversation-id]');
       if (item) void this.loadMiraConversation(Number(item.dataset.conversationId));
-    });
-
-    // Scenario select (same list as the header picker)
-    document.getElementById('select-scenario')?.addEventListener('change', (e) => {
-      const target = this.scenarios.find(s => s.id === e.target.value);
-      if (target) void this.selectScenario(target.id, target.title, target.prompt_context);
     });
 
     // Voice playback controls
@@ -102,16 +97,6 @@ export const chat = {
         }
       });
     }
-
-    // Vocabulary Audio Pronunciation Delegator
-    document.getElementById('lesson-vocab-grid')?.addEventListener('click', (e) => {
-      const audioBtn = e.target.closest('.btn-vocab-audio');
-      if (audioBtn) {
-        e.stopPropagation();
-        const word = audioBtn.dataset.word;
-        if (word) this.speech.speakTextDirect(word, 0.85);
-      }
-    });
   },
 
   setCorrectionMode(mode, announceInLive = false, { persist = true } = {}) {
@@ -180,8 +165,8 @@ export const chat = {
           user_text: userText,
           mode: this.correctionMode,
           conversation_id: this.currentConversationId,
-          scenario: this.currentScenarioId,
-          scenario_id: this.currentScenarioId,
+          scenario: this.activeTopicId(),
+          scenario_id: this.activeTopicId(),
           history: this.chatHistory.slice(-8),
           explanation_language: activeExplLang,
           openrouter_model: openrouterModel,
@@ -200,7 +185,8 @@ export const chat = {
 
       const germanText = data.german_text || data.teacher_text_de || "";
       const translation = data.english_translation || data.explanation_en || "";
-      const corrections = data.corrections || [];
+      // Each correction keeps the learner's sentence, so it can be practised in place.
+      const corrections = (data.corrections || []).map(correction => ({ ...correction, sentence: userText }));
       const explanationText = data.explanation_text || null;
       const explanationLang = data.explanation_language || activeExplLang;
       const boardActions = data.board_actions || [];
@@ -254,7 +240,7 @@ export const chat = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text,
-          scenario_id: this.currentScenarioId || 'free_conversation',
+          scenario_id: this.activeTopicId(),
           tafel_session_id: this.tafelSessionId
         })
       });

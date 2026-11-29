@@ -1,4 +1,14 @@
 /* Events from the practice call, including the B2 Teil 1 stages (1A talk, 1B questions, 1C Mira). */
+import { escapeHTML } from '../shared/html.js';
+import { icon } from './icons.js';
+
+// The heading of the instruction card while someone else is speaking.
+const NOW_CARD = {
+  examiner: { icon: 'examiner', title: 'Der Prüfer spricht – gleich bist du dran' },
+  mira: { icon: 'chat', title: 'Mira spricht – hör gut zu' },
+  announcement: { icon: 'bell', title: 'Ansage – gleich geht es weiter' },
+};
+const MY_TURN = { icon: 'mic', title: 'Jetzt bist du dran' };
 
 export const examCallEvents = {
   handleLiveEvent(event) {
@@ -22,7 +32,9 @@ export const examCallEvents = {
         ? 'Korrekturtraining verbunden · Mira fragt zuerst'
         : resumed
         ? 'Verbindung wiederhergestellt · Übung fortsetzen'
-        : this.whoStarts === 'mira'
+        : this.fullExamRunning()
+        ? 'Der Prüfer begrüßt euch gleich · Hör kurz zu'
+        : this.whoStarts === 'mira' || this.scriptedRound()
         ? 'Mira beginnt gleich · Hör kurz zu'
         : 'Du bist dran · Sprich einfach los';
       this.app.voice.setState('listening');
@@ -60,6 +72,18 @@ export const examCallEvents = {
       this.examStatusLabel.textContent = event.message || 'Die Übung wurde beendet. Dein Verlauf ist gespeichert.';
       return;
     }
+    if (event.type === 'examiner') {
+      this.handleExaminer(event);
+      return;
+    }
+    if (event.type === 'exam_section') {
+      this.handleSection(event);
+      return;
+    }
+    if (event.type === 'exam_script') {
+      this.handleExamScript(event);
+      return;
+    }
     if (event.type === 'exam_stage') {
       this.handleExamStage(event);
       return;
@@ -88,6 +112,8 @@ export const examCallEvents = {
       clearTimeout(this.responseWatchdogTimer);
       this.responseWatchdogTimer = null;
       this.clearAudioPlayback();
+      this.clearStallTimer();
+      this.markRoomSpeaker('du');
       this.app.voice.setState('listening');
       this.examStatusLabel.textContent = 'Ich höre dir zu…';
       return;
@@ -96,6 +122,7 @@ export const examCallEvents = {
     if (event.type === 'user_speech_stop') {
       this.handleLearnerTurnStop(event);
     } else if (event.type === 'response_start') {
+      this.clearStallTimer();
       this.outputDone = false;
       this.app.voice.lastSpokenText = '';
       this.armResponseWatchdog(
@@ -137,13 +164,18 @@ export const examCallEvents = {
       if (event.text) this.appendTranscript('user', event.text);
       return;
     }
+    const interrupted = this.cutOff;
+    this.cutOff = false;
     if (event.reply_held) {
-      // B2 Teil 1A: the learner's talk continues; Mira only listens.
+      // The learner's talk continues and Mira only listens, or the examiner has interrupted it.
       clearTimeout(this.responseWatchdogTimer);
       this.responseWatchdogTimer = null;
       if (event.text) this.appendTranscript('user', event.text);
+      if (interrupted) return;
       this.app.voice.setState('listening');
-      this.examStatusLabel.textContent = 'Sprich weiter · Mira hört zu';
+      this.examStatusLabel.textContent = this.examTalk
+        ? 'Sprich weiter · Mira hört zu. Fertig? Sag „Ich bin fertig“.'
+        : 'Sprich weiter · Mira hört zu';
       return;
     }
     if (event.response_expected === false || (!event.text?.trim() && !event.transcription_uncertain)) {
@@ -169,9 +201,67 @@ export const examCallEvents = {
     this.examStage = null;
     this.examStageStartedAt = 0;
     this.partnerPresenting = false;
+    this.examScript = [];
+    this.examStep = 0;
+    this.examScriptDone = false;
+    this.examHint = '';
+    this.examTalk = null;
+    this.speaker = '';
+    this.announcing = false;
+    this.cutOff = false;
+    this.hideAnnouncement();
+    this.renderScriptPanel();
     clearInterval(this.stageClockTimer);
     clearTimeout(this.stageDoneTimer);
     if (this.stageBanner) this.stageBanner.hidden = true;
+  },
+
+  // The telc course of a partner round: the server sends the steps and the current one.
+  handleExamScript(event) {
+    this.examScript = Array.isArray(event.steps) ? event.steps : [];
+    this.examStep = Number(event.index) || 0;
+    this.examScriptDone = Boolean(event.finished);
+    this.examHint = typeof event.hint === 'string' ? event.hint : '';
+    this.examTalk = !this.examScriptDone && event.talk ? event.talk : null;
+    this.handleFullProgress(event);
+    this.renderScriptPanel();
+    this.updateTimerDisplay();
+  },
+
+  renderScriptPanel() {
+    const panel = this.scriptPanel;
+    if (!panel) return;
+    const steps = this.examScript || [];
+    panel.hidden = !steps.length;
+    if (!steps.length) { panel.innerHTML = ''; return; }
+    const items = steps.map((label, i) => {
+      const state = this.examScriptDone || i < this.examStep ? 'done' : i === this.examStep ? 'current' : 'todo';
+      return `<li class="exam-script-step" data-state="${state}"${state === 'current' ? ' aria-current="step"' : ''}>${escapeHTML(label)}</li>`;
+    }).join('');
+    const done = this.examScriptDone ? steps.length : this.examStep;
+    panel.innerHTML = `${this.renderStepNow()}<h4>Ablauf wie in der Prüfung <span>${done} von ${steps.length} geschafft</span></h4><ol>${items}</ol>`;
+    panel.querySelector?.('[data-step-done]')?.addEventListener('click', () => this.finishTalk());
+  },
+
+  // What the learner does now; during a talk also how much they have said and the button that ends it.
+  renderStepNow() {
+    if (this.examScriptDone || !this.examHint) return '';
+    const talk = this.speaker ? null : this.examTalk; // nothing to finish while someone else speaks
+    const progress = talk ? `
+      <div class="exam-now-talk">
+        <progress max="${Number(talk.target)}" value="${Math.min(Number(talk.words), Number(talk.target))}" aria-label="Wie viel du schon gesagt hast"></progress>
+        <span>${Number(talk.words)} von ca. ${Number(talk.target)} Wörtern</span>
+        <button type="button" class="exam-now-done" data-step-done>✓ Ich bin fertig</button>
+      </div>` : '';
+    const card = NOW_CARD[this.speaker] || MY_TURN;
+    return `<div class="exam-now" data-speaker="${this.speaker || 'du'}" role="status" aria-live="polite">
+      <span class="exam-now-icon">${icon(card.icon)}</span>
+      <div class="exam-now-body"><strong>${card.title}</strong><p>${escapeHTML(this.examHint)}</p>${progress}</div></div>`;
+  },
+
+  finishTalk() {
+    if (!this.connected || this.socket?.readyState !== WebSocket.OPEN) return;
+    try { this.socket.send(JSON.stringify({ type: 'step_done' })); } catch (_) { /* the call reconnects */ }
   },
 
   handleExamStage(event) {
@@ -205,7 +295,9 @@ export const examCallEvents = {
         ? `Mira präsentiert · Achte besonders auf: ${event.aspect}`
         : 'Mira präsentiert · Mach dir Notizen';
     } else if (stage === 'done') {
-      this.examStatusLabel.textContent = 'Teil 1 ist beendet · Deine Auswertung folgt gleich';
+      this.examStatusLabel.textContent = this.fullExamRunning()
+        ? 'Die Prüfung ist beendet · Deine Bewertung folgt gleich'
+        : 'Teil 1 ist beendet · Deine Auswertung folgt gleich';
       // If the closing words never arrive, still end the round.
       clearTimeout(this.stageDoneTimer);
       this.stageDoneTimer = setTimeout(() => {

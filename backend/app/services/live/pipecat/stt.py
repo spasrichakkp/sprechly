@@ -111,19 +111,23 @@ class MiraTranscriptionTurnStartStrategy(TranscriptionUserTurnStartStrategy):
 
 
 def _create_mira_deepgram_stt(
-    api_key: str, topic: str | None = None, learner_name: str = DEFAULT_LEARNER_NAME
+    api_key: str,
+    topic: str | None = None,
+    learner_name: str = DEFAULT_LEARNER_NAME,
+    session_id: str = "",
 ):
     """Build German Nova-3 with raw speech forms and exam-specific vocabulary."""
-    from pipecat.services.deepgram.stt import DeepgramSTTService
+    from app.services.live.pipecat.stt_recovery import MiraDeepgramSTTService
 
-    return DeepgramSTTService(
+    return MiraDeepgramSTTService(
+        session_id=session_id,
         api_key=api_key,
         # Pipecat's 0.35 s Deepgram value assumes VAD stop_secs 0.2; ours is longer.
         ttfs_p99_latency=0.35 + VAD_STOP_SECS - 0.2,
         encoding="linear16",
         channels=1,
         sample_rate=16000,
-        settings=DeepgramSTTService.Settings(
+        settings=MiraDeepgramSTTService.Settings(
             language="de",
             model="nova-3",
             interim_results=True,

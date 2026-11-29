@@ -14,6 +14,7 @@ from app.api.live_access import call_learner_id
 from app.core.database import AsyncSessionLocal
 from app.core.errors import DomainError, NotFoundError
 from app.schemas.live import LiveStart
+from app.services.bausteine.voice import brick_relay
 from app.services.live.call_setup import CallSetup, prepare_pipecat_call
 from app.services.live.persistence import (
     board_note_saver,
@@ -33,6 +34,8 @@ def _log(event: str, level: str = "info", **fields: Any) -> None:
 def _session_options(socket: WebSocket, start: LiveStart, setup: CallSetup, session_id: str) -> dict[str, Any]:
     """The browser's start message and the prepared call, as ``run_pipecat_session`` arguments."""
     user_id, conversation_id, thread_history = setup.user_id, setup.conversation_id, setup.thread_history
+    bricks = brick_relay(user_id, conversation_id, setup.brick_goals, session_id=session_id, history=thread_history)
+    save_transcript = transcript_saver(user_id, conversation_id, "pipecat", session_id)
     return {
         "websocket": socket,
         "instructions": setup.instructions,
@@ -41,7 +44,8 @@ def _session_options(socket: WebSocket, start: LiveStart, setup: CallSetup, sess
         "sample_rate": start.sample_rate,
         "pace": start.pace,
         "on_board_action": board_note_saver(user_id, start.scenario, "pipecat"),
-        "on_transcript": transcript_saver(user_id, conversation_id, "pipecat", session_id),
+        "on_transcript": bricks.listening(save_transcript) if bricks else save_transcript,
+        "brick_goals": bricks,
         "on_learner_correction": learner_correction_saver(user_id, start.scenario, start.tafel_session_id),
         "exam_mode": start.exam_mode if start.exam_teil else None,
         "exam_teil": start.exam_teil,
@@ -50,6 +54,8 @@ def _session_options(socket: WebSocket, start: LiveStart, setup: CallSetup, sess
         "learner_name": setup.learner.name,
         "exam_stage": start.exam_stage,
         "exam_stage_elapsed": start.exam_stage_elapsed,
+        "exam_step": start.exam_step,
+        "exam_full_topics": tuple(start.exam_full_topics or ()),
         "who_starts": "user" if start.resume_session or start.conversation_history else start.who_starts,
         "resume_session": start.resume_session or bool(thread_history),
         "conversation_history": (

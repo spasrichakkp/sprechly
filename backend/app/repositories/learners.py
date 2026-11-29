@@ -12,7 +12,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.content.lessons import B1_WOHNUNGSSUCHE_LESSON
+from app.content.starter_cards import STARTER_CARDS
 from app.models.auth import UserRole
 from app.models.flashcard import Flashcard
 from app.models.mira import MiraTeacherConfig
@@ -105,16 +105,15 @@ async def create_learner(
             avatar_model="/static/avatars/brunette-t.glb",
         )
     )
-    # Core B1 vocabulary for flat hunting in Berlin as the first review cards.
-    for v in B1_WOHNUNGSSUCHE_LESSON.vocabulary[:3]:
+    for card in STARTER_CARDS:
         db.add(
             Flashcard(
                 user_id=user.id,
                 study_plan_id=study_plan.id,
-                word=f"{v['gender']} {v['word']}" if not v["word"].startswith(v["gender"]) else v["word"],
-                definition=v["translation"],
-                translation=v["translation"],
-                example_sentence=v["example"],
+                word=card["word"],
+                definition=card["translation"],
+                translation=card["translation"],
+                example_sentence=card["example"],
                 ease_factor=2.5,
                 interval=0,
                 repetitions=0,

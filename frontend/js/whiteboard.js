@@ -112,7 +112,7 @@ export class MiraWhiteboard {
         <label for="wb-session-select">Sitzung</label>
         <select id="wb-session-select" title="Korrekturen einer früheren Sitzung ansehen"></select>
       </div>
-      <p class="wb-empty-hint" id="wb-empty-hint" hidden>Noch nichts an der Tafel in dieser Sitzung. Deine Fehler aus Einfach Reden und dem Prüfungstraining erscheinen hier.</p>
+      <p class="wb-empty-hint" id="wb-empty-hint" hidden>Noch nichts an der Tafel in dieser Sitzung. Korrekturen und bessere Sätze aus Einfach Reden und der mündlichen Prüfung erscheinen hier.</p>
 
       <div class="wb-viewport" id="wb-viewport">
         <div class="wb-surface" id="wb-surface">

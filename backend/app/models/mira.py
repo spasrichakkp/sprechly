@@ -118,25 +118,6 @@ class MiraMistakeEvidence(Base):
     )
 
 
-class MiraLessonRecord(Base):
-    __tablename__ = "mira_lesson_records"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    lesson_id: Mapped[str] = mapped_column(String(100), nullable=False)
-    level: Mapped[str] = mapped_column(String(10), nullable=False, default="B1")
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    exercises_completed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    total_exercises: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    last_accessed: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
-    )
-
-
 class MiraScenario(Base):
     __tablename__ = "mira_scenarios"
 
@@ -235,11 +216,32 @@ class MiraExamSession(Base):
         default=MiraExamSessionStatus.RUNNING,
     )
     report_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The full exam (MiraOralExam) this round is a part of; NULL for a single practice round.
+    exam_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Level the round was practised at; NULL (rounds from before B2) means B1.
     level: Mapped[ExamLevel | None] = mapped_column(_exam_level_column(), nullable=True)
     revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     turns_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )
+
+
+class MiraOralExam(Base):
+    """One full oral exam simulation: its warm-up and rating. Its three parts are practice rounds."""
+
+    __tablename__ = "mira_oral_exams"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)  # chosen by the browser
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    warmup_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)

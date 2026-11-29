@@ -5,8 +5,16 @@ from datetime import date
 
 import pytest
 
+from app.content.telc_written import GENERATION
 from app.models.mira import ExamLevel
 from app.models.mock_exam import MockSection
+from app.schemas.mock_exam import (
+    Lesen1Text,
+    Lesen2Content,
+    Lesen3Ad,
+    Sprachbausteine1Content,
+    Sprachbausteine2Content,
+)
 from app.services.mock_exam.checks import content_problem
 from app.services.mock_exam.copying import places, shared_run
 from app.services.mock_exam.prompts import generation_prompt
@@ -208,6 +216,103 @@ def test_schreiben_prompt_no_longer_suggests_a_meta_leitpunkt():
 
 def test_b2_schreiben_prompt_asks_for_two_e_mails_with_instruction_leitpunkte():
     prompt = generation_prompt(MockSection.SCHREIBEN, ExamLevel.B2, "Konsum", "en", 0, date(2026, 10, 17))
-    assert "task A asks for information, task B is a complaint" in prompt
+    assert "task A asks for information or applies" in prompt and "task B is a complaint" in prompt
     assert "'Beschreiben Sie, …'" in prompt and "the learner will treat three of them" in prompt
     assert "consistent with the stimulus" in prompt and "Ratenzahlung" not in prompt  # the B1 example stays B1
+
+
+def test_b2_teile_get_the_telc_b2_rules_and_lengths_and_b1_does_not():
+    def prompt(section, level):
+        return generation_prompt(section, level, "Arbeit", "en", 1, date(2026, 10, 17))
+
+    # Lengths as in telc's Übungstest 1 Deutsch B2.
+    for section, length in ((MockSection.LESEN_1, "180–260"), (MockSection.LESEN_2, "550–700"),
+                            (MockSection.LESEN_3, "65–100"), (MockSection.SPRACHBAUSTEINE_1, "200–250"),
+                            (MockSection.SPRACHBAUSTEINE_2, "300–360"), (MockSection.HOEREN_2, "700–850")):
+        assert f"{length} words" in prompt(section, ExamLevel.B2)
+    assert "cause and effect" in prompt(MockSection.LESEN_2, ExamLevel.B2)
+    assert "differ only in details" in prompt(MockSection.LESEN_3, ExamLevel.B2)
+    assert "Nomen-Verb-Verbindungen" in prompt(MockSection.SPRACHBAUSTEINE_2, ExamLevel.B2)
+    assert "paraphrases the news item" in prompt(MockSection.HOEREN_1, ExamLevel.B2)
+    for section in (MockSection.LESEN_2, MockSection.HOEREN_1, MockSection.SPRACHBAUSTEINE_2):
+        assert "cause and effect" not in prompt(section, ExamLevel.B1)
+        assert "paraphrases the news item" not in prompt(section, ExamLevel.B1)
+
+
+def test_only_b2_sets_its_distractors_close_to_the_key():
+    def prompt(section, level):
+        return generation_prompt(section, level, "Arbeit", "en", 1, date(2026, 10, 17))
+
+    assert "Near misses" in prompt(MockSection.LESEN_1, ExamLevel.B2)
+    assert "No twin pairs" not in prompt(MockSection.LESEN_1, ExamLevel.B2)
+    assert "No twin pairs" in prompt(MockSection.LESEN_1, ExamLevel.B1)
+    assert "look like candidates" in prompt(MockSection.SPRACHBAUSTEINE_2, ExamLevel.B2)
+    assert "wrong word class" not in prompt(MockSection.SPRACHBAUSTEINE_2, ExamLevel.B2)
+    assert "wrong word class" in prompt(MockSection.SPRACHBAUSTEINE_2, ExamLevel.B1)
+
+
+def _lesen_2(words: int, wrong: list[str]) -> Lesen2Content:
+    questions = [
+        {"stem": f"Frage {i}", "answer": "abc"[i % 3], "explanation": "e", "evidence": "x",
+         "options": ["die richtige Aussage" if k == i % 3 else f"{wrong[(2 * i + k) % len(wrong)]} falsch {i}{k}"
+                     for k in range(3)]}
+        for i in range(5)
+    ]
+    return Lesen2Content.model_validate({"title": "Titel", "text": "Wort " * words, "questions": questions})
+
+
+def test_b2_rejects_a_short_article_and_wrong_options_that_give_themselves_away():
+    plain = ["Die Studie nennt", "Die Autorin meint"]
+    assert content_problem(MockSection.LESEN_2, ExamLevel.B2, _lesen_2(560, plain), 2026) is None
+    short = content_problem(MockSection.LESEN_2, ExamLevel.B2, _lesen_2(420, plain), 2026)
+    assert short == "the article has 420 words; write 550–700 words (add at least 130)"
+
+    extreme = ["Er ist vollständig", "Alle Hochschulen sind", "Das ist grundsätzlich", "Es ist überhaupt nicht"]
+    problem = content_problem(MockSection.LESEN_2, ExamLevel.B2, _lesen_2(560, extreme), 2026)
+    assert "give themselves away" in problem
+    # B1 keeps its looser bounds and has no such rule.
+    assert content_problem(MockSection.LESEN_2, ExamLevel.B1, _lesen_2(300, extreme), 2026) is None
+
+
+def test_a_usable_teil_may_miss_a_length_or_style_target_but_never_the_format():
+    extreme = ["Er ist vollständig", "Alle Hochschulen sind", "Das ist grundsätzlich", "Es ist überhaupt nicht"]
+    plain = ["Die Studie nennt", "Die Autorin meint"]
+    for teil in (_lesen_2(420, plain), _lesen_2(560, extreme)):  # a little short; options given away
+        assert content_problem(MockSection.LESEN_2, ExamLevel.B2, teil, 2026)
+        assert content_problem(MockSection.LESEN_2, ExamLevel.B2, teil, 2026, strict=False) is None
+    stub = content_problem(MockSection.LESEN_2, ExamLevel.B2, _lesen_2(200, plain), 2026, strict=False)
+    assert stub.startswith("the article has 200 words")
+    four = _lesen_2(560, plain)
+    four.questions.pop()
+    assert content_problem(MockSection.LESEN_2, ExamLevel.B2, four, 2026, strict=False).startswith("questions")
+
+
+def test_every_short_text_is_named_at_once():
+    data = json.loads(json.dumps(VALID[MockSection.LESEN_1]))
+    for number, text in enumerate(data["texts"], start=1):
+        text["text"] = words(200 if number > 2 else 100)
+    problem = content_problem(MockSection.LESEN_1, ExamLevel.B2, content(MockSection.LESEN_1, data))
+    assert "text 1 has 100 words" in problem and "text 2 has 100 words" in problem and "text 3" not in problem
+
+
+def test_the_plain_rewrite_keeps_the_b2_lengths_but_drops_the_traps():
+    def prompt(section, traps):
+        return generation_prompt(section, ExamLevel.B2, "Arbeit", "en", 1, date(2026, 10, 17), traps=traps)
+
+    for section, trap in ((MockSection.LESEN_1, "Near misses"), (MockSection.SPRACHBAUSTEINE_1, "look alike"),
+                          (MockSection.HOEREN_2, "partly right")):
+        assert trap in prompt(section, True) and trap not in prompt(section, False)
+    assert "180–260 words (aim for 220; at least 13 full sentences)" in prompt(MockSection.LESEN_1, False)
+
+
+@pytest.mark.parametrize("level", list(ExamLevel))
+def test_the_schema_takes_every_text_the_length_check_allows(level):
+    """A 1,500-character ceiling once rejected Lesen 1 texts of the very length the prompt asked for."""
+    fields = {
+        MockSection.LESEN_1: Lesen1Text, MockSection.LESEN_2: Lesen2Content, MockSection.LESEN_3: Lesen3Ad,
+        MockSection.SPRACHBAUSTEINE_1: Sprachbausteine1Content, MockSection.SPRACHBAUSTEINE_2: Sprachbausteine2Content,
+    }
+    for section, model in fields.items():
+        longest = GENERATION[level][section]["words"][1] * 1.4
+        ceiling = next(item.max_length for item in model.model_fields["text"].metadata if hasattr(item, "max_length"))
+        assert ceiling >= longest * 8, (section, ceiling)  # German: about 7–8 characters per word

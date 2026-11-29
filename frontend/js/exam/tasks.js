@@ -1,29 +1,96 @@
 /* The level (B1/B2), the Teile, their topics and the task sheet the learner sees. */
 import { escapeHTML } from '../shared/html.js';
+import { icon } from './icons.js';
+import { briefingHTML, partName, sectionBadge } from './sections.js';
+
+// B2 has two oral formats (the topics carry a `variant`): the Eurasia Institut one and standard telc.
+export const EXAM_FORMATS = [
+  { id: 'telc', label: 'telc allgemein' },
+  { id: 'eurasia', label: 'Eurasia (PDF)' },
+];
+const FORMAT_KEY = 'sprechly_b2_format'; // a device preference, not learner data
+
+export function storedExamFormat() {
+  try {
+    const value = localStorage.getItem(FORMAT_KEY);
+    return EXAM_FORMATS.some(f => f.id === value) ? value : 'telc';
+  } catch { return 'telc'; }
+}
+
+/* The Teile as the learner sees them in one format: the Teil's own fields with the format's overrides
+   and only the items of that format. Teile without `formats` (all of B1) pass through unchanged. */
+export function topicsForFormat(raw, format) {
+  if (!raw) return raw;
+  const view = {};
+  for (const [teil, part] of Object.entries(raw)) {
+    if (!part.formats) { view[teil] = part; continue; }
+    const key = part.topics ? 'topics' : 'tasks';
+    view[teil] = {
+      ...part,
+      ...(part.formats[format] || {}),
+      [key]: part[key].filter(item => (item.variant || 'eurasia') === format),
+    };
+  }
+  return view;
+}
 
 export const examTasks = {
   async loadExamTopics() {
     try {
       const res = await fetch(`/api/mira/exam/topics?level=${encodeURIComponent(this.level)}`);
       if (res.ok) {
-        this.topicsData = await res.json();
+        this.topicsRaw = await res.json();
+        this.topicsData = topicsForFormat(this.topicsRaw, this.examFormat);
         this.renderTeilCards();
+        this.renderHero();
       }
     } catch (err) {
       console.warn('[MiraB1Exam] Could not load exam topics:', err);
     }
   },
 
+  // True when the loaded level offers more than one oral format (B2).
+  hasExamFormats() {
+    return Boolean(this.topicsRaw && Object.values(this.topicsRaw).some(part => part.formats));
+  },
+
+  /* Switch the B2 oral format (Eurasia / telc allgemein): topics, Teil cards, timer and task sheet. */
+  setExamFormat(format) {
+    const next = EXAM_FORMATS.some(f => f.id === format) ? format : 'telc';
+    if (next === this.examFormat) return;
+    if (this.isExamRunning) {
+      if (!confirm('Formatwechsel beendet die laufende Prüfungssitzung. Fortfahren?')) return;
+      this.stopExam();
+    }
+    this.examFormat = next;
+    try { localStorage.setItem(FORMAT_KEY, next); } catch { /* private mode: the choice lasts for this visit */ }
+    this.topicsData = topicsForFormat(this.topicsRaw, next);
+    this.currentTopicId = null;
+    this.renderHero();
+    this.switchTeil(this.activeTeil);
+  },
+
+  // The Teil's name in the format its task belongs to (the history shows rounds of both B2 formats).
+  teilName(teil, topicId) {
+    const part = this.topicsRaw?.[String(teil)];
+    if (!part) return '';
+    const item = this.teilItems(part).find(task => task.id === topicId);
+    const view = { ...part, ...(part.formats?.[item?.variant || this.examFormat] || {}) };
+    return partName(view.short_title || view.title);
+  },
+
   /* Switch the whole exam module to B1 or B2: topics, Teil cards, rounds and reports.
      The caller has already asked before ending a running round. */
   async setLevel(level) {
     const next = level === 'B2' ? 'B2' : 'B1';
+    this.leaveFullExam();
     if (this.isExamRunning) this.stopExam();
     this.level = next;
+    this.topicsRaw = null;
     this.currentTopicId = null;
     this.currentSession = null;
-    this.viewingSession = null;
     this.lastReport = null;
+    this.historyFilter = 'all';
     if (this.scorecardContainer) {
       this.scorecardContainer.innerHTML = '';
       this.scorecardContainer.style.display = 'none';
@@ -31,23 +98,7 @@ export const examTasks = {
     await this.loadExamTopics();
     this.switchTeil(1);
     this.updatePracticeRoundCount();
-    if (this.historyContainer && this.historyContainer.style.display !== 'none') {
-      void this.loadAndRenderHistory();
-    }
-  },
-
-  // Teil cards above the task sheet: title, subtitle and time from the level's topics.
-  renderTeilCards() {
-    this.teilBtns?.forEach(card => {
-      const tData = this.topicsData?.[card.dataset.teil];
-      if (!tData) return;
-      const title = card.querySelector('.teil-title');
-      const subtitle = card.querySelector('.teil-subtitle');
-      const duration = card.querySelector('.teil-duration-tag');
-      if (title) title.textContent = tData.short_title || tData.title;
-      if (subtitle) subtitle.textContent = tData.subtitle || '';
-      if (duration) duration.textContent = `⏱ ${Math.round((tData.duration_seconds || 0) / 60)}:00 MIN`;
-    });
+    if (this.isHistoryOpen) void this.loadAndRenderHistory();
   },
 
   // Selectable tasks of a Teil (B1 Teil 2/3, every B2 Teil); B1 Teil 1 has fixed prompts.
@@ -75,14 +126,14 @@ export const examTasks = {
     }
     this.activeTeil = teilNumber;
     this.currentSession = null;
-    this.viewingSession = null;
     this.sessionTranscriptStartIndex = this.activeTranscript.length;
     this.editingTurnIndex = null;
     this.teilBtns.forEach(b => b.classList.toggle('active', parseInt(b.dataset.teil, 10) === teilNumber));
+    this.renderTeilCards();
 
     // Set duration
     const tData = this.topicsData?.[String(teilNumber)] || this.topicsData?.[teilNumber];
-    this.timerTotal = tData ? tData.duration_seconds : (teilNumber === 1 ? 120 : (teilNumber === 2 ? 300 : 360));
+    this.timerTotal = tData ? tData.duration_seconds : (teilNumber === 1 ? 180 : 360);
     this.timerRemaining = this.timerTotal;
 
     this.renderTeilSheet();
@@ -109,26 +160,21 @@ export const examTasks = {
   renderTeilSheet() {
     if (!this.taskSheetContainer) return;
     const tData = this.topicsData?.[String(this.activeTeil)] || this.topicsData?.[this.activeTeil];
-    const modeLabel = this.activeMode === 'partner' ? '👥 Prüfungspartnerin' : '👩‍🏫 Prüfungstraining';
+    const partner = this.activeMode === 'partner';
 
     let html = `
       <div class="task-sheet-header">
+        ${sectionBadge(this.activeTeil)}
         <div>
           <span class="task-badge">telc-orientiert ${this.level} · Teil ${this.activeTeil}</span>
-          <h3 style="font-size:1.15rem; margin-top:0.35rem; color:#f8fafc;">
-            ${tData?.title || `Teil ${this.activeTeil}`}
-          </h3>
-          <p style="font-size:0.8rem; color:#94a3b8;">${tData?.format || ''}</p>
+          <h3>${escapeHTML(partName(tData?.title) || `Teil ${this.activeTeil}`)}</h3>
         </div>
-        <div style="font-size:0.8rem; color:#38bdf8; font-weight:600;">
-          Modus: ${modeLabel}
-        </div>
+        <span class="task-mode">${icon(partner ? 'people' : 'story')}${partner ? 'Prüfungspartnerin' : 'Prüfungstraining'}</span>
       </div>
-      <div class="exam-mode-guidance">
-        ${this.activeMode === 'partner'
-          ? 'Übe wie in der Prüfung: antworte in ganzen Sätzen und stelle auch selbst Rückfragen. Mira bleibt in der Rolle deiner Partnerin.'
-          : `Mira übt mit dir, stellt eine unerwartete ${this.level}-Rückfrage und gibt immer nur einen Impuls. Wenn die Zeit endet, stoppt sie das Gespräch und hilft dir danach, Sätze, Wortschatz und Verben gezielt zu verbessern.`}
-      </div>
+      <h4 class="task-section-title">So läuft’s</h4>
+      ${partner ? briefingHTML(tData?.briefing) : `<p class="exam-mode-guidance">Mira übt mit dir, stellt eine unerwartete ${this.level}-Rückfrage und gibt immer nur einen Impuls. Wenn die Zeit endet, stoppt sie das Gespräch und hilft dir danach, Sätze, Wortschatz und Verben gezielt zu verbessern.</p>`}
+      ${tData?.format ? `<details class="task-format"><summary>Genaue Beschreibung</summary><p>${escapeHTML(tData.format)}</p></details>` : ''}
+      <h4 class="task-section-title">Deine Aufgabe</h4>
     `;
 
     const items = this.teilItems(tData);
@@ -149,20 +195,24 @@ export const examTasks = {
         this.currentTopicId = items[0]?.id;
       }
       const activeItem = items.find(t => t.id === this.currentTopicId) || items[0];
+      const locked = this.isExamRunning ? 'disabled' : '';
       html += `
-        <div style="margin-bottom:1rem; display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
-          <label for="exam-topic-select" style="font-size:0.85rem; color:#cbd5e1; font-weight:600;">${tData?.select_label || 'Thema auswählen:'}</label>
-          <select id="exam-topic-select" class="task-topic-select" ${this.isExamRunning ? 'disabled' : ''}>
-            ${items.map(t => `<option value="${t.id}" ${t.id === activeItem?.id ? 'selected' : ''}>${t.title}</option>`).join('')}
+        <div class="task-topic-row">
+          <label for="exam-topic-select">${tData?.select_label || 'Thema auswählen:'}</label>
+          <select id="exam-topic-select" class="task-topic-select" ${locked}>
+            ${this.topicOptions(items, activeItem)}
           </select>
+          ${items.length > 1 ? `<button type="button" id="btn-random-topic" class="task-random-btn" ${locked} title="Ein zufälliges Thema wie in der Prüfung">🎲 Zufällig</button>` : ''}
+          <span class="task-topic-count">${items.length} ${this.activeTeil === 3 ? 'Aufgaben' : 'Themen'}</span>
         </div>
         ${activeItem?.situation ? `<p class="task-situation">${escapeHTML(activeItem.situation)}</p>` : ''}
         ${activeItem?.partner_input ? `<p class="task-situation"><strong>Miras Input:</strong> ${escapeHTML(activeItem.partner_input)}</p>` : ''}
+        ${this.renderTopicCards(activeItem)}
         <div class="task-prompts-grid">
           ${activeItem?.subpoints?.map(sp => `
             <div class="prompt-item">
               <div class="prompt-item-label"><span>${tData?.point_icon || '💬'}</span> ${tData?.point_label || 'Punkt'}</div>
-              <div class="prompt-item-detail">${sp}</div>
+              <div class="prompt-item-detail">${escapeHTML(sp)}</div>
             </div>
           `).join('') || ''}
         </div>
@@ -199,12 +249,15 @@ export const examTasks = {
     }
 
     this.taskSheetContainer.innerHTML = html;
+    // A telc course always starts with Mira, who says what to do: no "who starts" choice.
+    if (this.starterToggle) this.starterToggle.hidden = this.scriptedRound();
 
     const topicSelect = document.getElementById('exam-topic-select');
     topicSelect?.addEventListener('change', (e) => {
       this.currentTopicId = e.target.value;
       this.renderTeilSheet();
     });
+    document.getElementById('btn-random-topic')?.addEventListener('click', () => this.pickRandomTopic());
 
     const toggleSpickzettel = document.getElementById('btn-toggle-spickzettel');
     toggleSpickzettel?.addEventListener('click', () => {
@@ -230,8 +283,74 @@ export const examTasks = {
     });
   },
 
+  // Picker options, grouped by area (Wohnen, Medien …) when the items have one.
+  topicOptions(items, activeItem) {
+    const option = t => `<option value="${escapeHTML(t.id)}" ${t.id === activeItem?.id ? 'selected' : ''}>${escapeHTML(t.title)}</option>`;
+    if (!items.some(t => t.area)) return items.map(option).join('');
+    const groups = new Map();
+    items.forEach(t => {
+      const area = t.area || 'Weitere';
+      if (!groups.has(area)) groups.set(area, []);
+      groups.get(area).push(t);
+    });
+    return [...groups].map(([area, group]) =>
+      `<optgroup label="${escapeHTML(`${area} (${group.length})`)}">${group.map(option).join('')}</optgroup>`).join('');
+  },
+
+  // Teil 2 text cards (telc B1): the learner's card, Mira's card folded away as in the exam.
+  renderTopicCards(item) {
+    if (!item?.learner_card) return '';
+    const card = c => `
+      <div class="exam-person-name">${escapeHTML(c.person)}</div>
+      <p class="exam-person-text">„${escapeHTML(c.text)}“</p>`;
+    return `
+      <div class="exam-person-cards">
+        <div class="exam-person-card">
+          <div class="exam-person-label">Deine Karte</div>
+          ${card(item.learner_card)}
+        </div>
+        ${item.partner_card ? `
+          <details class="exam-person-card exam-person-card--partner">
+            <summary class="exam-person-label">Miras Karte <span>(in der Prüfung kennst du sie nicht)</span></summary>
+            ${card(item.partner_card)}
+          </details>` : ''}
+      </div>`;
+  },
+
+  pickRandomTopic() {
+    if (this.isExamRunning) return;
+    const tData = this.topicsData?.[String(this.activeTeil)] || this.topicsData?.[this.activeTeil];
+    const others = this.teilItems(tData).filter(t => t.id !== this.currentTopicId);
+    if (!others.length) return;
+    this.currentTopicId = others[Math.floor(Math.random() * others.length)].id;
+    this.renderTeilSheet();
+  },
+
+  // A partner round follows the telc course (B1 every Teil, B2 Teil 2 and 3, B2 telc allgemein every Teil), not a clock.
+  scriptedRound() {
+    const scripted = this.level === 'B1' || this.activeTeil >= 2 || (this.level === 'B2' && this.examFormat === 'telc');
+    return this.activeMode === 'partner' && !this.isTargetCoaching && scripted;
+  },
+
   updateTimerDisplay() {
     if (!this.timerClock) return;
+    if (this.fullExamRunning() && this.isExamRunning) {
+      const left = this.fullSecondsLeft();
+      const mins = String(Math.floor(left / 60)).padStart(2, '0');
+      this.timerClock.textContent = `${mins}:${String(left % 60).padStart(2, '0')}`;
+      this.timerClock.classList.toggle('warning', left <= 30);
+      this.timerClock.classList.remove('expired');
+      const total = this.examScript?.length || 0;
+      if (this.timerFill) this.timerFill.style.width = total ? `${(this.examStep / total) * 100}%` : '0%';
+      return;
+    }
+    if (this.scriptedRound()) {
+      const total = this.examScript?.length || 0;
+      this.timerClock.textContent = total ? `${Math.min(this.examStep + 1, total)}/${total}` : `Teil ${this.activeTeil}`;
+      this.timerClock.classList.remove('warning', 'expired');
+      if (this.timerFill) this.timerFill.style.width = total ? `${(this.examScriptDone ? 100 : (this.examStep / total) * 100)}%` : '0%';
+      return;
+    }
     const mins = Math.floor(this.timerRemaining / 60);
     const secs = this.timerRemaining % 60;
     this.timerClock.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
