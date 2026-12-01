@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     MIRA_EXAM_MODEL: str = ""  # B1/B2 evaluation
     MIRA_TAFEL_MODEL: str = ""  # learner corrections on the Tafel
     MIRA_SATZMASCHINE_MODEL: str = ""  # Satzmaschine sentence analysis
+    MIRA_BAUSTEINE_MODEL: str = ""  # Bausteine sentences: splitting into bricks and proofreading swaps
     # Modelltest (Sahil's choice, 2026-10-17): free models could not write trustworthy Sprachbausteine,
     # so it runs on two cheap models (neither Anthropic nor OpenAI), about 2–5 cents per full paper.
     MIRA_MOCK_EXAM_MODEL: str = "deepseek/deepseek-v4.1-flash"  # writes the telc Teile, rates Schreiben

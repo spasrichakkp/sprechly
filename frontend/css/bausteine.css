@@ -65,14 +65,40 @@
 .bst-goal > .bs-brick, .bst-goal > .bs-row { margin-left: var(--brick-coupling-depth); }
 .bst-goal .bs-row { flex-wrap: nowrap; }
 
+/* Sentences as bricks. */
+.bst-maker, .bst-lines, .bst-maker-more { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.bst-line { display: flex; min-width: 0; max-width: 100%; flex-direction: column; align-items: stretch; gap: var(--space-3); padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--plate-raised); box-shadow: var(--shadow-card); }
+.bst-clause { display: flex; flex-direction: column; gap: var(--space-2); }
+.bst-zero { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.bst-zero .bs-brick { margin-left: var(--brick-coupling-depth); }
+
+/* The swapping game. An underline marks a brick that can be swapped: colour stays the family. */
+.bst-swappable .bs-text { text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.bst-hole { display: inline-flex; min-width: 96px; min-height: var(--brick-min-height); align-items: center; justify-content: center; margin: var(--brick-stud-height) 0 4px var(--brick-coupling-depth); padding: 0 var(--space-3); border: 1.5px dashed var(--line-strong); border-radius: var(--radius-brick); background: none; color: var(--ink-muted); cursor: pointer; font-family: var(--font-display); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.bst-hole:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.bst-fits, .bst-over:not(.bst-pile) { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: var(--radius-brick); }
+/* The feedback and the loose bricks stay in sight while the plates scroll. */
+.bst-dock { position: sticky; z-index: 5; bottom: 0; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); background: var(--plate); }
+.bst-pile { display: flex; max-height: 40vh; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; justify-content: center; gap: var(--space-3) var(--space-6); overflow: auto; padding: var(--space-4) var(--space-6); border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--plate-field); }
+.bst-pile.bst-over { border-style: dashed; border-color: var(--focus); }
+.bst-loose { display: inline-flex; margin-top: var(--drop); padding-left: var(--brick-coupling-depth); transform: rotate(var(--tilt)); }
+.bst-dim { opacity: 0.4; }
+.bst-draggable { touch-action: none; user-select: none; -webkit-user-select: none; }
+.bst .bs-brick.bst-draggable { cursor: grab; }
+.bst-lifted { opacity: 0.35; }
+.bst .bs-brick.bst-ghost { position: fixed; z-index: 1000; margin: 0; filter: drop-shadow(var(--shadow-lift)); pointer-events: none; cursor: grabbing; }
+
 /* Long chunks stay on one line on their brick; a narrow box scrolls them. */
 .bst-slots, .bst-options, .bst-goal, .bs-bin-bricks, .bst .bs-card, .bst-exercise { max-width: 100%; }
-.bst-goal, .bst .bs-bin-bricks { overflow-x: auto; }
+.bst-goal, .bst .bs-bin-bricks, .bst-line .bs-field-slot { overflow-x: auto; }
 
 @media (max-width: 760px) {
   #pane-bausteine { font-size: 14px; }
   .bst-display { font-size: 40px; line-height: 42px; }
-  .bst .bs-tray, .bst .bs-card, .bst-exercise { padding: var(--space-4); }
+  .bst .bs-tray, .bst .bs-card, .bst-exercise, .bst-line { padding: var(--space-4); }
+  /* … above the bottom bar. */
+  .bst-dock { bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .bst-pile { max-height: 30vh; padding: var(--space-3); }
   .bst .bs-tray-head { flex-wrap: wrap; }
   .bst .bs-bin { grid-template-columns: minmax(0, 1fr); }
   /* The fields stack here: the bricks still to place stay in sight above them. */

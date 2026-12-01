@@ -1,5 +1,5 @@
 from app.models.auth import AuthSession, Invite, InviteStatus, UserRole
-from app.models.bausteine import BrickProgress, BrickSpokenUse
+from app.models.bausteine import BrickProgress, BrickSentence, BrickSpokenUse
 from app.models.chat_history import ChatHistory
 from app.models.competency import UserCompetency
 from app.models.conversation import Conversation
@@ -47,6 +47,7 @@ __all__ = [
     "InviteStatus",
     "UserRole",
     "BrickProgress",
+    "BrickSentence",
     "BrickSpokenUse",
     "ChatHistory",
     "UserCompetency",

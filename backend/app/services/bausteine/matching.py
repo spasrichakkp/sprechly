@@ -55,6 +55,19 @@ _DETERMINERS = _determiner_cases()
 _REPORT_ORDER = "ADNG"
 
 
+_CONTRACTION_CASES = {word: case for forms in _CONTRACTIONS.values() for word, case in forms.items()}
+
+
+def determiner_cases(word: str) -> frozenset[str] | None:
+    """The cases an article, pronoun or determiner can be, or None for any other word."""
+    return _DETERMINERS.get(word)
+
+
+def contraction_case(word: str) -> str | None:
+    """The case a preposition fused with its article ("im", "zur") carries, else None."""
+    return _CONTRACTION_CASES.get(word)
+
+
 @dataclass(frozen=True, slots=True)
 class ChunkUse:
     """The chunk was said. ``misfit`` is the case actually used when it cannot be right;
