@@ -26,15 +26,27 @@ const FILLS = [
 ];
 
 export const home = {
+  /** The tab's title and the switch between its two areas. */
+  pageHead() {
+    const area = (label, current, show) => button(label, show, { 'aria-pressed': String(current), 'data-key': `area-${label}` });
+    const inSentences = this.view === 'sentences';
+    return [
+      h('header', { class: 'bst-head' },
+        h('h2', { class: 'bst-display', lang: 'de' }, 'Bausteine'),
+        h('p', { class: 'bst-muted' }, 'German in chunks, built like bricks.')),
+      h('div', { class: 'bst-sets', role: 'group', 'aria-label': 'Area' },
+        area('Sets', !inSentences, () => this.showHome()),
+        area('Sentences', inSentences, () => this.showSentences()))
+    ];
+  },
+
   renderHome() {
     const set = this.currentSet();
     const { due, fresh, size } = roundCounts(set);
     if (this.legendOpen === undefined) this.legendOpen = firstVisit();
     const counts = due || fresh ? `${due} due · ${fresh} new` : 'Nothing due. A free round will not move bricks ahead.';
     return [
-      h('header', { class: 'bst-head' },
-        h('h2', { class: 'bst-display', lang: 'de' }, 'Bausteine'),
-        h('p', { class: 'bst-muted' }, 'German in chunks, built like bricks.')),
+      ...this.pageHead(),
       h('div', { class: 'bst-sets', role: 'group', 'aria-label': 'Chunk sets' },
         this.data.sets.map(item => button(german(item.title), () => this.chooseSet(item.id), {
           'aria-pressed': String(item.id === set.id)

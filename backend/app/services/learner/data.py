@@ -1,7 +1,8 @@
 """All of the learner's data as one JSON export, and the reset of the learning state.
 
 Reset clears review cards, notebook entries, their practice log and brick progress;
-conversation and practice-round history stays (the server keeps the learner's history).
+conversation and practice-round history and the collected brick sentences stay (the server
+keeps the learner's history).
 """
 
 from datetime import UTC, date, datetime
@@ -14,6 +15,7 @@ from app.core.serialization import load_json
 from app.models.flashcard import Flashcard
 from app.models.user import User
 from app.repositories import bausteine as bricks_repo
+from app.repositories import brick_sentences as sentences_repo
 from app.repositories import conversations as threads
 from app.repositories import exam_sessions as rounds_repo
 from app.repositories import flashcards as cards_repo
@@ -39,6 +41,7 @@ async def export_learner_data(db: AsyncSession, user: User) -> dict[str, Any]:
     practice = await events_repo.all_events(db, user.id)
     bricks = await bricks_repo.progress_rows(db, user.id)
     brick_uses = await bricks_repo.spoken_uses(db, user.id)
+    brick_sentences = await sentences_repo.all_sentences(db, user.id)
     return {
         "exported_at": datetime.now(UTC).isoformat(),
         "learner": {
@@ -128,6 +131,11 @@ async def export_learner_data(db: AsyncSession, user: User) -> dict[str, Any]:
         "bausteine_spoken": [
             {"chunk_id": u.chunk_id, "conversation_id": u.conversation_id, "at": str(u.created_at)}
             for u in brick_uses
+        ],
+        "bausteine_sentences": [
+            {"source": s.source, "sentence": s.sentence, "original": s.original, "removed": s.hidden,
+             "at": str(s.said_at)}
+            for s in brick_sentences
         ],
     }
 

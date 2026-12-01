@@ -159,6 +159,9 @@ class MiraApp {
       this.loadToday(),
       this.initializeMiraHistory(),
     ]);
+
+    // Bausteine → "Talk in a second window" opens the app straight on the conversation.
+    if (new URLSearchParams(window.location.search).get('tab') === 'conversation') this.switchTab('conversation');
   }
 
   // The learner's name for greetings; "du" reads naturally where no name is set.
