@@ -15,6 +15,7 @@ import { MiraB1ExamController } from './b1-exam.js';
 import { MiraSatzmaschine } from './satzmaschine.js';
 import { MiraMockExam } from './mock-exam.js';
 import { MiraBausteine } from './bausteine.js';
+import { MiraGrammatik } from './grammatik.js';
 import { escapeHTML } from './shared/html.js';
 import { adoptAccountStorage, loadAccount, redirectOn401 } from './shared/account.js';
 import { installMethods } from './shared/methods.js';
@@ -112,6 +113,12 @@ class MiraApp {
     }
     // Bausteine: no network until its tab opens.
     this.bausteine = new MiraBausteine(document.getElementById('bausteine'), this);
+    // Grammatik: purely local (localStorage progress), renders immediately.
+    try {
+      this.grammatik = new MiraGrammatik(document.getElementById('pane-grammatik'), this);
+    } catch (err) {
+      console.warn('[MiraApp] Grammatik initialization failed:', err);
+    }
     await this.exam.init();
 
     // Initialize Miro-style interactive whiteboard

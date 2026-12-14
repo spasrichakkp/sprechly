@@ -48,6 +48,8 @@ export const navigation = {
       void this.mockExam?.open();
     } else if (tabName === 'bausteine') {
       void this.bausteine?.open();
+    } else if (tabName === 'grammatik') {
+      this.grammatik?.open();
     } else if (tabName === 'whiteboard' && this.whiteboard) {
       const defaultPane = document.getElementById('pane-whiteboard');
       const wbContainer = document.getElementById('whiteboard-canvas-container');

@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="/css/bausteine-tokens.css">
   <link rel="stylesheet" href="/css/vendor/bausteine.css">
   <link rel="stylesheet" href="/css/bausteine.css">
+  <link rel="stylesheet" href="/css/grammatik.css">
   <script src="/js/vendor/bausteine.js"></script>
   <script src="/js/vendor/livekit-client.umd.min.js"></script>
   <script type="module" src="/js/whiteboard.js"></script>
@@ -66,6 +67,9 @@
         </button>
         <button class="nav-tab" data-tab="satzmaschine" data-page-title="Satzmaschine" id="tab-nav-satzmaschine" aria-label="Satzmaschine" title="Satzmaschine">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="6" height="5" rx="1.2"/><rect x="10.5" y="5" width="4" height="5" rx="1.2"/><rect x="16.5" y="5" width="5" height="5" rx="1.2"/><rect x="5" y="14" width="7" height="5" rx="1.2"/><rect x="14" y="14" width="6" height="5" rx="1.2"/><path d="M12.5 10v2.2M8.5 14l3.5-1.8 3.5 1.8"/></svg><span>Satzmaschine</span>
+        </button>
+        <button class="nav-tab" data-tab="grammatik" data-page-title="Grammatik" id="tab-nav-grammatik" aria-label="Grammatik-Drill" title="Grammatik-Drill">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M17 14l2 2 4-4"/></svg><span>Grammatik</span>
         </button>
         <button class="nav-tab" data-tab="srs" data-page-title="Fehlernotizbuch" id="tab-nav-srs" aria-label="Fehlernotizbuch" title="Fehlernotizbuch">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v19H7.5A2.5 2.5 0 0 1 5 18.5v-14Z"/><path d="M5 6H3v14a1 1 0 0 0 1 1h12M9 7h7M9 11h7M9 15h5"/></svg><span>Fehlernotizbuch</span>
@@ -378,6 +382,8 @@
       <div class="tab-content" id="pane-satzmaschine">
         <section class="sm" id="satzmaschine" aria-label="Satzmaschine"></section>
       </div>
+
+      <div class="tab-content" id="pane-grammatik"></div>
 
       <div class="tab-content" id="pane-srs">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">

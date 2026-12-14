@@ -15,6 +15,7 @@ from app.api.routes import (
     conversations,
     exam,
     exam_sessions,
+    grammatik,
     health,
     learner,
     learner_data,
@@ -51,6 +52,7 @@ PROTECTED_ROUTERS: tuple[APIRouter, ...] = (
     mock_exam.router,
     progress.router,
     bausteine.router,
+    grammatik.router,
 )
 
 LIVE_SOCKET_ROUTERS: tuple[APIRouter, ...] = (
